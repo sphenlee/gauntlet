@@ -49,6 +49,14 @@ of node. Only cells adjacent to a learned skill are available to
 learn. The player moves a cursor around the grid and can select skills if they have enough SP.
 After learning a skill, the SP is deducted, and the adjacent cells are made available.
 Characters start with 5 SP at level 1 and gain 5 SP for each level gained.
+
+Open Skills from the main menu. Use the D-pad, left stick, WASD or arrow keys to move around the grid, A/Enter
+to learn a skill, and L1/R1 or Q/E to switch characters. At level 5, confirm
+on the portrait and use left/right to choose a permanent primary job. At level
+20, confirm on the portrait again to choose a different secondary job.
+B/Backspace returns to the main menu. The screen shows each node's cost, effect
+and availability; selecting a job reveals its half of the outer grid.
+
 Infusion slot nodes from either job can increase the primary weapon's slots, but
 cannot be learned once that weapon has reached its maximum of 5 slots.
 Grid layouts must provide alternate routes so a blocked infusion slot node
@@ -57,9 +65,9 @@ does not make other skills unreachable.
 Specific Layout
 ---------------
 
-Example of the grid showing the intial 2 layers (before any jobs are unlocked).
-An additional 2 cells are shown at the left and right which are used to select
-a job (when the appropriate level is reached).
+Example of the grid showing the initial 2 layers (before any jobs are unlocked).
+Job selection is made from the portrait at the appropriate level; it does not
+cost SP or require adjacency.
 ```
            __
         __/  \__
@@ -88,7 +96,7 @@ The next 3 layers (72 cells total, 36 cells for each semicircular half) are for 
 * 3 additional infusion slots
 * (rest to be decided and inserted here)
 
-=== Two handed sword
+=== Two-handed sword
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
 * (rest to be decided and inserted here)

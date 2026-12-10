@@ -1,0 +1,78 @@
+# Checkpoint saves
+
+On startup, choose one of ten numbered slots with the keyboard or gamepad.
+An empty slot starts a new game; an occupied slot loads its checkpoint.
+The game saves automatically when a new game starts and after entering each
+new arena. It does not save when you exit, change skills or tactics, use items,
+or make other changes during an arena. Loading restarts the encounter from its
+checkpoint; enemy damage, positions, action charges and targeting are not saved.
+After game over, the previous checkpoint remains on disk until another arena
+is entered.
+
+The slot picker displays the actual save directory. By default it is:
+
+- Linux: `~/.local/share/godot/app_userdata/Gauntlet/saves/`
+- Windows: `%APPDATA%\Godot\app_userdata\Gauntlet\saves\`
+- macOS: `~/Library/Application Support/Godot/app_userdata/Gauntlet/saves/`
+
+Each slot is a plain UTF-8 JSON file, `slot_01.json` through `slot_10.json`.
+Edit a file while the game is closed, then select that slot on startup. A
+later checkpoint replaces the file, so keep a copy elsewhere if you want to
+preserve a particular setup. An invalid or unreadable slot is not overwritten
+when selected: the picker shows the error and lets you correct the file and
+retry. If an automatic write fails during play, an error is displayed and
+the previous checkpoint is retained.
+
+## Fields
+
+JSON keys and IDs are case-sensitive. Each file contains:
+
+- `version`: format version; currently `1`.
+- `arena`: positive arena number.
+- `leader`: `hero`, `warrior`, or `mage`; the leader must have positive HP.
+- `characters`: exactly three entries, in `hero`, `warrior`, `mage` order.
+- `items`: current counts for `potion`, `hi_potion`, and `revive`.
+
+Numeric character fields and the arena number must be whole numbers no greater
+than 1,000,000. Level, arena, and base `max_hp` must be positive; the other
+numeric character fields must be nonnegative.
+
+Each character entry contains:
+
+- `id`, `level`, `experience`, and `skill_points`. Experience must be below
+  the amount needed for the next level.
+- `base_stats`: `max_hp`, `max_mp`, `strength`, `defense`, `agility`, `luck`.
+  These are **level-adjusted stats before skill-node bonuses**. Changing
+  `level` alone does not recalculate them. The game adds the effects of
+  learned stat nodes when loading.
+- `growth`: `growth_hp`, `growth_mp`, `growth_str`, `growth_def`,
+  `growth_agl`, `growth_lck`; these increments apply to future level-ups.
+- `current_hp`, `current_mp`: checkpoint values, no greater than the
+  corresponding derived maximum. Zero HP means the character is KO.
+- `primary_job`, `secondary_job`: empty strings or IDs `knight`,
+  `two_handed_sword`, `archer`, `green_mage`, `blue_mage`, `red_mage`.
+  A primary job requires level 5; a different secondary requires level 20.
+  The primary job determines the weapon.
+- `learned_nodes`: an array of unique skill-node IDs. IDs and their effects
+  are defined in [skill_grid.gd](../resources/skill_grid.gd). Core IDs include
+  `hp_1`, `str_1`, `tactic_1`, and `potion_capacity`. Job IDs use
+  `<slot>_<job>_<node>`, for example `1_green_mage_spell_terra` or
+  `2_knight_weapon_1`. Slot 1 is the primary job; slot 2 is the secondary.
+  Editing can grant nodes without adjacency or SP purchase history, but job
+  nodes must belong to selected jobs and no more than three infusion-slot
+  nodes may be learned across both jobs.
+- `tactics`: ordered objects with boolean `enabled`, string `condition`, and
+  string `action`. Include at least the number of rows unlocked by learned
+  tactic nodes, and at most ten. Extra configured rows are retained.
+
+Valid tactic conditions are `none`, `enemy_any`, `enemy_closest`,
+`enemy_leader_target`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
+`ally_any`. Actions are `none`, `attack`, `item_potion`, `item_hi_potion`,
+`item_revive`, and `spell_fire`. `spell_fire` is the current prototype and
+will need migration when the planned magic system replaces it.
+
+Item maximums, tactic-row capacity, weapon power bonuses, spell unlocks and
+infusion slot counts are derived from learned nodes; do not add them as
+separate save fields. Item counts must not exceed the derived maximum.
+The game validates all fields before changing live state. Future magic and
+infusion inventory features will extend this versioned format when implemented.

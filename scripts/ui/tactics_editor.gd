@@ -19,8 +19,6 @@ var picker_panel: PanelContainer
 var picker_list: VBoxContainer
 var picker_title: Label
 
-const MAX_ROWS = 5
-
 func setup(p_party: Array[PlayerCharacter]) -> void:
 	party = p_party
 
@@ -86,6 +84,8 @@ func close_editor() -> void:
 	editor_closed.emit()
 
 func _refresh_display() -> void:
+	party[character_index].ensure_tactic_slots()
+	cursor_row = mini(cursor_row, party[character_index].stats.tactic_slot_count() - 1)
 	header_label.text = "Tactics: " + party[character_index].stats.character_name
 	_build_grid()
 
@@ -95,7 +95,7 @@ func _build_grid() -> void:
 		child.free()
 
 	var tactics = party[character_index].tactics
-	for row_i in range(MAX_ROWS):
+	for row_i in range(party[character_index].stats.tactic_slot_count()):
 		var row = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.name = "Row" + str(row_i)
@@ -230,12 +230,13 @@ func handle_input(event: InputEvent) -> bool:
 	return false
 
 func _handle_grid_input(event: InputEvent) -> bool:
-	if event.is_action_pressed("move_up"):
-		cursor_row = (cursor_row - 1 + MAX_ROWS) % MAX_ROWS
+	var row_count := party[character_index].stats.tactic_slot_count()
+	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+		cursor_row = (cursor_row - 1 + row_count) % row_count
 		_update_cursor()
 		return true
-	elif event.is_action_pressed("move_down"):
-		cursor_row = (cursor_row + 1) % MAX_ROWS
+	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+		cursor_row = (cursor_row + 1) % row_count
 		_update_cursor()
 		return true
 	elif event.is_action_pressed("tactics_prev_char"):
@@ -281,11 +282,11 @@ func _handle_grid_input(event: InputEvent) -> bool:
 
 func _handle_condition_picker_input(event: InputEvent) -> bool:
 	var conditions = Tactic.all_conditions()
-	if event.is_action_pressed("move_up"):
+	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
 		picker_index = (picker_index - 1 + conditions.size()) % conditions.size()
 		_update_picker_cursor()
 		return true
-	elif event.is_action_pressed("move_down"):
+	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
 		picker_index = (picker_index + 1) % conditions.size()
 		_update_picker_cursor()
 		return true
@@ -305,11 +306,11 @@ func _handle_condition_picker_input(event: InputEvent) -> bool:
 
 func _handle_action_picker_input(event: InputEvent) -> bool:
 	var actions = Tactic.all_actions()
-	if event.is_action_pressed("move_up"):
+	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
 		picker_index = (picker_index - 1 + actions.size()) % actions.size()
 		_update_picker_cursor()
 		return true
-	elif event.is_action_pressed("move_down"):
+	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
 		picker_index = (picker_index + 1) % actions.size()
 		_update_picker_cursor()
 		return true

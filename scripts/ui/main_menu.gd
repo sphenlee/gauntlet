@@ -3,8 +3,9 @@ extends PanelContainer
 
 signal menu_closed
 signal tactics_opened
+signal skills_opened
 
-var entries: Array[String] = ["Tactics"]
+var entries: Array[String] = ["Tactics", "Skills"]
 var selected_index: int = 0
 var is_open: bool = false
 var list: VBoxContainer
@@ -42,9 +43,10 @@ func _build_menu() -> void:
 		list.add_child(label)
 	_update_selection()
 
-func open_menu() -> void:
+func open_menu(reset_selection: bool = true) -> void:
 	is_open = true
-	selected_index = 0
+	if reset_selection:
+		selected_index = 0
 	visible = true
 	_update_selection()
 
@@ -67,11 +69,11 @@ func handle_input(event: InputEvent) -> bool:
 	if not is_open:
 		return false
 
-	if event.is_action_pressed("move_up"):
+	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
 		selected_index = (selected_index - 1 + entries.size()) % entries.size()
 		_update_selection()
 		return true
-	elif event.is_action_pressed("move_down"):
+	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
 		selected_index = (selected_index + 1) % entries.size()
 		_update_selection()
 		return true
@@ -79,6 +81,8 @@ func handle_input(event: InputEvent) -> bool:
 		match entries[selected_index]:
 			"Tactics":
 				tactics_opened.emit()
+			"Skills":
+				skills_opened.emit()
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		close_menu()

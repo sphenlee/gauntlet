@@ -125,6 +125,11 @@ func activate_portal() -> void:
 	portal.visible = true
 	portal.monitoring = true
 
+func reset_portal() -> void:
+	portal_active = false
+	portal.visible = false
+	portal.set_deferred("monitoring", false)
+
 func _on_portal_body_entered(body: Node3D) -> void:
 	if not portal_active:
 		return

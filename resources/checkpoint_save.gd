@@ -1,0 +1,245 @@
+class_name CheckpointSave
+extends RefCounted
+
+const VERSION := 1
+const SLOT_COUNT := 10
+const CHARACTER_IDS := ["hero", "warrior", "mage"]
+const STAT_FIELDS := ["max_hp", "max_mp", "strength", "defense", "agility", "luck"]
+const GROWTH_FIELDS := ["growth_hp", "growth_mp", "growth_str", "growth_def", "growth_agl", "growth_lck"]
+const CONDITIONS := {
+	"none": Tactic.Condition.NONE,
+	"enemy_any": Tactic.Condition.ENEMY_ANY,
+	"enemy_closest": Tactic.Condition.ENEMY_CLOSEST,
+	"enemy_leader_target": Tactic.Condition.ENEMY_LEADER_TARGET,
+	"ally_ko": Tactic.Condition.ALLY_KO,
+	"ally_hp_lt_75": Tactic.Condition.ALLY_HP_LT_75,
+	"ally_hp_lt_50": Tactic.Condition.ALLY_HP_LT_50,
+	"ally_any": Tactic.Condition.ALLY_ANY,
+}
+const ACTIONS := {
+	"none": Tactic.Action.NONE,
+	"attack": Tactic.Action.ATTACK,
+	"item_potion": Tactic.Action.ITEM_POTION,
+	"item_hi_potion": Tactic.Action.ITEM_HI_POTION,
+	"item_revive": Tactic.Action.ITEM_REVIVE,
+	"spell_fire": Tactic.Action.SPELL_FIRE,
+}
+const ITEM_BASE := {"potion": 3, "hi_potion": 1, "revive": 1}
+const MAX_NUMBER := 1000000
+
+var directory: String
+
+func _init(p_directory: String = "user://saves") -> void:
+	directory = p_directory
+
+func slot_path(slot: int) -> String:
+	return directory.path_join("slot_%02d.json" % slot)
+
+func read_slot(slot: int) -> Dictionary:
+	if slot < 1 or slot > SLOT_COUNT:
+		return _error("Invalid slot number")
+	var path := slot_path(slot)
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "empty": true, "error": ""}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return _error("Cannot read %s: %s" % [path, error_string(FileAccess.get_open_error())])
+	var parser := JSON.new()
+	var parse_error := parser.parse(file.get_as_text())
+	if parse_error != OK:
+		return _error("JSON line %d: %s" % [parser.get_error_line(), parser.get_error_message()])
+	return validate(parser.data)
+
+func write_slot(slot: int, data: Dictionary) -> Dictionary:
+	if slot < 1 or slot > SLOT_COUNT:
+		return _error("Invalid slot number")
+	var validated := validate(data)
+	if not validated["ok"]:
+		return validated
+	var dir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
+	if dir_error != OK:
+		return _error("Cannot create save directory: %s" % error_string(dir_error))
+	var path := slot_path(slot)
+	var temporary := path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return _error("Cannot write %s: %s" % [temporary, error_string(FileAccess.get_open_error())])
+	file.store_string(JSON.stringify(data, "\t") + "\n")
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	if write_error != OK:
+		return _error("Cannot finish writing %s: %s" % [temporary, error_string(write_error)])
+	var rename_error := DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), ProjectSettings.globalize_path(path))
+	if rename_error != OK:
+		return _error("Cannot replace %s: %s" % [path, error_string(rename_error)])
+	return {"ok": true}
+
+func capture(arena_level: int, leader_index: int, party: Array[PlayerCharacter], items: Dictionary) -> Dictionary:
+	var characters: Array[Dictionary] = []
+	for index in range(party.size()):
+		var member := party[index]
+		var stats := member.stats
+		var base := {}
+		for field in STAT_FIELDS:
+			base[field] = stats.get(field)
+		for id in stats.learned_skill_ids:
+			var node := stats._skill_node(id)
+			if node.is_empty():
+				continue
+			var stat_field := _stat_field(node["effect"])
+			if not stat_field.is_empty():
+				base[stat_field] -= node["amount"]
+		var growth := {}
+		for field in GROWTH_FIELDS:
+			growth[field] = stats.get(field)
+		var tactics: Array[Dictionary] = []
+		for tactic in member.tactics:
+			tactics.append({
+				"enabled": tactic.enabled,
+				"condition": CONDITIONS.find_key(tactic.condition),
+				"action": ACTIONS.find_key(tactic.action),
+			})
+		var learned: Array[String] = []
+		for id in stats.learned_skill_ids:
+			learned.append(String(id))
+		characters.append({
+			"id": CHARACTER_IDS[index], "level": stats.level, "experience": stats.experience,
+			"skill_points": stats.skill_points, "base_stats": base, "growth": growth,
+			"current_hp": stats.current_hp, "current_mp": stats.current_mp,
+			"primary_job": String(stats.primary_job), "secondary_job": String(stats.secondary_job),
+			"learned_nodes": learned, "tactics": tactics,
+		})
+	var stock := {}
+	for item_id in ITEM_BASE:
+		stock[item_id] = items[item_id]["count"]
+	return {"version": VERSION, "arena": arena_level, "leader": CHARACTER_IDS[leader_index], "characters": characters, "items": stock}
+
+func validate(data: Variant) -> Dictionary:
+	if not data is Dictionary:
+		return _error("Save root must be an object")
+	if not _integer_in(data.get("version"), VERSION, VERSION):
+		return _error("version must be %d" % VERSION)
+	if not _integer_in(data.get("arena"), 1, MAX_NUMBER):
+		return _error("arena must be a positive integer")
+	if not data.get("leader") is String or data["leader"] not in CHARACTER_IDS:
+		return _error("leader must be a known character ID")
+	var entries: Variant = data.get("characters")
+	if not entries is Array or entries.size() != CHARACTER_IDS.size():
+		return _error("characters must contain exactly three characters in party order")
+	var restored: Array[Dictionary] = []
+	var totals := ITEM_BASE.duplicate()
+	for index in range(CHARACTER_IDS.size()):
+		var result := _validate_character(entries[index], index)
+		if not result["ok"]:
+			return result
+		restored.append(result)
+		var stats: CharacterStats = result["stats"]
+		for item_id in ITEM_BASE:
+			totals[item_id] += stats.item_capacity_bonus(StringName(item_id))
+	var leader_index: int = CHARACTER_IDS.find(data["leader"])
+	if restored[leader_index]["stats"].current_hp <= 0:
+		return _error("leader must have positive current_hp")
+	if not data.get("items") is Dictionary:
+		return _error("items must be an object")
+	var stock := {}
+	for item_id in ITEM_BASE:
+		var value: Variant = data["items"].get(item_id)
+		if not _integer_in(value, 0, totals[item_id]):
+			return _error("items.%s must be between 0 and %d" % [item_id, totals[item_id]])
+		stock[item_id] = int(value)
+	return {"ok": true, "arena": int(data["arena"]), "leader_index": leader_index, "characters": restored, "items": stock}
+
+func _validate_character(entry: Variant, index: int) -> Dictionary:
+	var path := "characters[%d]" % index
+	if not entry is Dictionary or entry.get("id") != CHARACTER_IDS[index]:
+		return _error("%s.id must be %s" % [path, CHARACTER_IDS[index]])
+	for field in ["level", "experience", "skill_points", "current_hp", "current_mp"]:
+		var minimum := 1 if field == "level" else 0
+		if not _integer_in(entry.get(field), minimum, MAX_NUMBER):
+			return _error("%s.%s must be an integer between %d and %d" % [path, field, minimum, MAX_NUMBER])
+	if not entry.get("base_stats") is Dictionary or not entry.get("growth") is Dictionary:
+		return _error("%s requires base_stats and growth objects" % path)
+	var stats := CharacterStats.new()
+	stats.character_name = CHARACTER_IDS[index].capitalize()
+	stats.level = int(entry["level"])
+	stats.experience = int(entry["experience"])
+	stats.skill_points = int(entry["skill_points"])
+	if stats.experience >= stats.exp_to_next_level():
+		return _error("%s.experience must be below the next level threshold" % path)
+	for field in STAT_FIELDS:
+		var minimum := 1 if field == "max_hp" else 0
+		var value: Variant = entry["base_stats"].get(field)
+		if not _integer_in(value, minimum, MAX_NUMBER):
+			return _error("%s.base_stats.%s must be an integer between %d and %d" % [path, field, minimum, MAX_NUMBER])
+		stats.set(field, int(value))
+	for field in GROWTH_FIELDS:
+		var value: Variant = entry["growth"].get(field)
+		if not _integer_in(value, 0, MAX_NUMBER):
+			return _error("%s.growth.%s must be a nonnegative integer" % [path, field])
+		stats.set(field, int(value))
+	for slot in [1, 2]:
+		var key := "primary_job" if slot == 1 else "secondary_job"
+		var job: Variant = entry.get(key)
+		if not job is String:
+			return _error("%s.%s must be a job ID or an empty string" % [path, key])
+		if not job.is_empty() and stats.select_job(slot, StringName(job)) != CharacterStats.JobResult.OK:
+			return _error("%s.%s is invalid for this level or other job" % [path, key])
+	var learned: Variant = entry.get("learned_nodes")
+	if not learned is Array:
+		return _error("%s.learned_nodes must be an array" % path)
+	for id in learned:
+		if not id is String or id.is_empty():
+			return _error("%s.learned_nodes must contain nonempty IDs" % path)
+		var node := stats._skill_node(StringName(id))
+		if node.is_empty() or StringName(id) in stats.learned_skill_ids:
+			return _error("%s.learned_nodes contains an unknown or duplicate node: %s" % [path, id])
+		stats.learned_skill_ids.append(StringName(id))
+		var field := _stat_field(node["effect"])
+		if not field.is_empty():
+			stats.set(field, stats.get(field) + node["amount"])
+	var slot_nodes := 0
+	for slot in [1, 2]:
+		for node in stats._selected_job_nodes(slot):
+			if node["effect"] == SkillGrid.Effect.INFUSION_SLOT and node["id"] in stats.learned_skill_ids:
+				slot_nodes += 1
+	if slot_nodes > 3:
+		return _error("%s.learned_nodes exceeds the five-slot weapon limit" % path)
+	stats.current_hp = int(entry["current_hp"])
+	stats.current_mp = int(entry["current_mp"])
+	if stats.current_hp > stats.max_hp or stats.current_mp > stats.max_mp:
+		return _error("%s current HP/MP exceeds the derived maximum" % path)
+	var rows: Variant = entry.get("tactics")
+	if not rows is Array or rows.size() < stats.tactic_slot_count() or rows.size() > 10:
+		return _error("%s.tactics must contain %d to 10 rows" % [path, stats.tactic_slot_count()])
+	var tactics: Array[Tactic] = []
+	for row_index in range(rows.size()):
+		var row: Variant = rows[row_index]
+		if not row is Dictionary or not row.get("enabled") is bool:
+			return _error("%s.tactics[%d] must have an enabled boolean" % [path, row_index])
+		var condition: Variant = row.get("condition")
+		var action: Variant = row.get("action")
+		if not condition is String or not action is String or not CONDITIONS.has(condition) or not ACTIONS.has(action):
+			return _error("%s.tactics[%d] has an unknown condition or action" % [path, row_index])
+		var tactic := Tactic.new()
+		tactic.enabled = row["enabled"]
+		tactic.condition = CONDITIONS[condition]
+		tactic.action = ACTIONS[action]
+		tactics.append(tactic)
+	return {"ok": true, "stats": stats, "tactics": tactics}
+
+static func _integer_in(value: Variant, minimum: int, maximum: int) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value)) and value >= minimum and value <= maximum
+
+static func _stat_field(effect: int) -> String:
+	match effect:
+		SkillGrid.Effect.MAX_HP: return "max_hp"
+		SkillGrid.Effect.MAX_MP: return "max_mp"
+		SkillGrid.Effect.STRENGTH: return "strength"
+		SkillGrid.Effect.DEFENSE: return "defense"
+		SkillGrid.Effect.AGILITY: return "agility"
+		SkillGrid.Effect.LUCK: return "luck"
+	return ""
+
+static func _error(message: String) -> Dictionary:
+	return {"ok": false, "empty": false, "error": message}

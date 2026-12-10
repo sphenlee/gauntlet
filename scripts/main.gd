@@ -1,7 +1,7 @@
 class_name GameManager
 extends Node3D
 
-enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR }
+enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR, SKILL_GRID, SAVE_PICKER }
 
 var game_state: GameState = GameState.NORMAL
 var current_level: int = 1
@@ -14,6 +14,7 @@ var party: Array[PlayerCharacter] = []
 var enemies: Array[Enemy] = []
 var command_menu: CommandMenu
 var character_info: CharacterInfoPanel
+var item_stock: Label
 var enemy_info: EnemyInfoPanel
 var level_label: Label
 var game_over_label: Label
@@ -22,6 +23,12 @@ var game_over_delay: float = 3.0
 var is_game_over: bool = false
 var main_menu: MainMenu
 var tactics_editor: TacticsEditor
+var skill_grid: SkillGridScreen
+var save_picker: SaveSlotPicker
+var save_notice: Label
+var saves := CheckpointSave.new()
+var active_save_slot := 0
+var show_startup_picker := true
 
 # Target selection
 var selected_enemy_index: int = 0
@@ -30,9 +37,9 @@ var selection_cursor: MeshInstance3D
 
 # Item inventory
 var items: Dictionary = {
-	"potion": {"name": "Potion", "count": 3, "max": 3, "heal_pct": 0.25},
-	"hi_potion": {"name": "Hi-Potion", "count": 1, "max": 1, "heal_pct": 0.50},
-	"revive": {"name": "Revive", "count": 1, "max": 1, "heal_pct": 0.25},
+	"potion": {"name": "Potion", "count": 3, "base_max": 3, "max": 3, "heal_pct": 0.25},
+	"hi_potion": {"name": "Hi-Potion", "count": 1, "base_max": 1, "max": 1, "heal_pct": 0.50},
+	"revive": {"name": "Revive", "count": 1, "base_max": 1, "max": 1, "heal_pct": 0.25},
 }
 var pending_item_id: String = ""
 
@@ -56,6 +63,10 @@ func _ready() -> void:
 	_build_ui()
 	_build_selection_cursor()
 	_spawn_enemies()
+	if show_startup_picker:
+		save_picker.visible = true
+		save_picker.refresh()
+		_set_game_state(GameState.SAVE_PICKER)
 
 func _build_arena() -> void:
 	arena = Arena.new()
@@ -75,9 +86,7 @@ func _build_party() -> void:
 		character.healed.connect(_on_character_healed)
 		character.levelled_up.connect(_on_character_levelled_up)
 		character.spell_cast.connect(_on_spell_cast)
-		# Initialize 5 empty tactic slots
-		for j in range(5):
-			character.tactics.append(Tactic.new())
+		character.ensure_tactic_slots()
 		# Set a default tactic: attack closest enemy
 		character.tactics[0].enabled = true
 		character.tactics[0].condition = Tactic.Condition.ENEMY_CLOSEST
@@ -221,17 +230,30 @@ func _build_ui() -> void:
 	canvas.add_child(command_menu)
 	command_menu.setup()
 
-	# Character info (bottom right)
+	# Item stock and character info (bottom right)
+	var party_hud = HBoxContainer.new()
+	party_hud.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	party_hud.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	party_hud.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	party_hud.offset_left = -20
+	party_hud.offset_right = -20
+	party_hud.offset_top = -20
+	party_hud.offset_bottom = -20
+	party_hud.alignment = BoxContainer.ALIGNMENT_END
+	party_hud.add_theme_constant_override("separation", 8)
+	canvas.add_child(party_hud)
+
+	var item_panel = PanelContainer.new()
+	party_hud.add_child(item_panel)
+	item_stock = Label.new()
+	item_stock.name = "ItemStock"
+	item_stock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	item_stock.add_theme_font_size_override("font_size", 13)
+	item_panel.add_child(item_stock)
+	_update_item_stock()
+
 	character_info = CharacterInfoPanel.new()
-	character_info.anchor_left = 1.0
-	character_info.anchor_top = 1.0
-	character_info.anchor_right = 1.0
-	character_info.anchor_bottom = 1.0
-	character_info.offset_left = -420
-	character_info.offset_top = -100
-	character_info.offset_right = -20
-	character_info.offset_bottom = -20
-	canvas.add_child(character_info)
+	party_hud.add_child(character_info)
 	character_info.setup(party)
 
 	# Enemy info (top left)
@@ -289,6 +311,7 @@ func _build_ui() -> void:
 	main_menu.offset_bottom = 0
 	main_menu.menu_closed.connect(_on_main_menu_closed)
 	main_menu.tactics_opened.connect(_on_tactics_opened)
+	main_menu.skills_opened.connect(_on_skills_opened)
 	canvas.add_child(main_menu)
 	main_menu.setup()
 
@@ -305,6 +328,36 @@ func _build_ui() -> void:
 	tactics_editor.editor_closed.connect(_on_tactics_editor_closed)
 	canvas.add_child(tactics_editor)
 	tactics_editor.setup(party)
+
+	skill_grid = SkillGridScreen.new()
+	skill_grid.anchor_left = 0.05
+	skill_grid.anchor_top = 0.05
+	skill_grid.anchor_right = 0.95
+	skill_grid.anchor_bottom = 0.95
+	skill_grid.editor_closed.connect(_on_skill_grid_closed)
+	skill_grid.skill_learned.connect(_on_skill_learned)
+	canvas.add_child(skill_grid)
+	skill_grid.setup(party)
+
+	save_notice = Label.new()
+	save_notice.anchor_left = 0.2
+	save_notice.anchor_right = 0.8
+	save_notice.anchor_top = 0.02
+	save_notice.anchor_bottom = 0.12
+	save_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	save_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	save_notice.add_theme_color_override("font_color", Color.ORANGE_RED)
+	canvas.add_child(save_notice)
+
+	save_picker = SaveSlotPicker.new()
+	save_picker.anchor_left = 0.15
+	save_picker.anchor_top = 0.05
+	save_picker.anchor_right = 0.85
+	save_picker.anchor_bottom = 0.95
+	save_picker.slot_chosen.connect(_on_save_slot_chosen)
+	canvas.add_child(save_picker)
+	save_picker.setup(saves)
+	save_picker.visible = false
 
 func _build_selection_cursor() -> void:
 	selection_cursor = MeshInstance3D.new()
@@ -399,6 +452,7 @@ func _create_enemy(index: int) -> Enemy:
 	return enemy
 
 func _process(delta: float) -> void:
+	_update_item_stock()
 	_update_selection_cursor()
 
 	# Game over countdown
@@ -414,6 +468,12 @@ func _process(delta: float) -> void:
 	_handle_follower_formation(delta)
 	_handle_tactics(delta)
 	_update_camera_state()
+
+func _update_item_stock() -> void:
+	var lines: Array[String] = []
+	for item in items.values():
+		lines.append("%s %d/%d" % [item["name"], item["count"], item["max"]])
+	item_stock.text = "\n".join(lines)
 
 func _input(event: InputEvent) -> void:
 	if is_game_over:
@@ -440,11 +500,81 @@ func _input(event: InputEvent) -> void:
 		GameState.TACTICS_EDITOR:
 			if tactics_editor.handle_input(event):
 				get_viewport().set_input_as_handled()
+		GameState.SKILL_GRID:
+			if skill_grid.handle_input(event):
+				get_viewport().set_input_as_handled()
+		GameState.SAVE_PICKER:
+			if save_picker.handle_input(event):
+				get_viewport().set_input_as_handled()
 
 func _set_game_state(new_state: GameState) -> void:
 	game_state = new_state
 	# Pause while any menu is open
-	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible
+	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible or skill_grid.visible or save_picker.visible
+
+func _on_save_slot_chosen(slot: int) -> void:
+	var result := saves.read_slot(slot)
+	if result["ok"]:
+		_restore_checkpoint(result)
+	elif result.get("empty", false):
+		var data := saves.capture(current_level, party_leader_index, party, items)
+		var written := saves.write_slot(slot, data)
+		if not written["ok"]:
+			save_picker.show_error(written["error"])
+			return
+	else:
+		save_picker.show_error(result["error"])
+		return
+	active_save_slot = slot
+	save_picker.visible = false
+	_set_game_state(GameState.NORMAL)
+
+func _restore_checkpoint(checkpoint: Dictionary) -> void:
+	current_level = checkpoint["arena"]
+	for index in range(party.size()):
+		var member := party[index]
+		member.stats = checkpoint["characters"][index]["stats"]
+		member.tactics = checkpoint["characters"][index]["tactics"]
+		_reset_member_for_arena(member, index)
+		member.tactic_cooldown = 0.0
+	party[party_leader_index].is_leader = false
+	party_leader_index = checkpoint["leader_index"]
+	party[party_leader_index].is_leader = true
+	camera_controller.follow_target = party[party_leader_index]
+	_refresh_item_capacities()
+	for item_id in items:
+		items[item_id]["count"] = checkpoint["items"][item_id]
+	_update_level_display()
+	_update_item_stock()
+	arena.reset_portal()
+	_spawn_enemies()
+	camera_controller.snap_to_target()
+
+func _save_checkpoint() -> void:
+	if active_save_slot == 0:
+		return
+	var data := saves.capture(current_level, party_leader_index, party, items)
+	var result := saves.write_slot(active_save_slot, data)
+	if not result["ok"]:
+		save_notice.text = "Autosave failed: %s" % result["error"]
+		push_error(save_notice.text)
+	else:
+		save_notice.text = ""
+
+func _reset_member_for_arena(member: PlayerCharacter, index: int) -> void:
+	member.position = Vector3(index * 2.0 - 2.0, 0.5, 5.0)
+	member.velocity = Vector3.ZERO
+	member.charge_action = ""
+	member.charge_target = null
+	member.charge_time = 0.0
+	member.last_attack_target = null
+	if member.stats.is_alive():
+		member.state = PlayerCharacter.State.IDLE
+		member.rotation_degrees.z = 0
+	else:
+		member.state = PlayerCharacter.State.DEAD
+		member.rotation_degrees.z = 90
+		member.death_position = member.global_position
 
 func _handle_normal_input(event: InputEvent) -> void:
 	if event.is_action_pressed("action_confirm"):
@@ -732,6 +862,27 @@ func _on_tactics_opened() -> void:
 func _on_tactics_editor_closed() -> void:
 	_set_game_state(GameState.NORMAL)
 
+func _on_skills_opened() -> void:
+	main_menu.is_open = false
+	main_menu.visible = false
+	skill_grid.open_editor(party_leader_index)
+	_set_game_state(GameState.SKILL_GRID)
+
+func _on_skill_grid_closed() -> void:
+	main_menu.open_menu(false)
+	_set_game_state(GameState.MAIN_MENU)
+
+func _on_skill_learned(character: PlayerCharacter) -> void:
+	character.ensure_tactic_slots()
+	_refresh_item_capacities()
+
+func _refresh_item_capacities() -> void:
+	for key in items:
+		var capacity: int = items[key]["base_max"]
+		for member in party:
+			capacity += member.stats.item_capacity_bonus(StringName(key))
+		items[key]["max"] = capacity
+
 func _on_character_damage_taken(character: PlayerCharacter, amount: int) -> void:
 	_spawn_floating_number(str(amount), Color(1.0, 0.6, 0.0), character.global_position)
 
@@ -808,13 +959,13 @@ func _on_portal_entered() -> void:
 	current_level += 1
 	_update_level_display()
 	_advance_level()
+	_save_checkpoint()
 
 func _advance_level() -> void:
 	# Reset party positions
 	for i in range(party.size()):
 		if is_instance_valid(party[i]):
-			party[i].position = Vector3(i * 2.0 - 2.0, 0.5, 5.0)
-			party[i].state = PlayerCharacter.State.IDLE
+			_reset_member_for_arena(party[i], i)
 
 	# Heal party slightly between levels and award arena clear EXP
 	var clear_exp = 15 * current_level
@@ -824,10 +975,12 @@ func _advance_level() -> void:
 			member.gain_exp(clear_exp)
 
 	# Replenish items
+	_refresh_item_capacities()
 	for key in items:
 		items[key]["count"] = items[key]["max"]
 
 	# Spawn new enemies
+	arena.reset_portal()
 	_spawn_enemies()
 
 	# Reset camera
@@ -853,12 +1006,11 @@ func _finish_game_over() -> void:
 		if is_instance_valid(party[i]):
 			party[i].stats.current_hp = party[i].stats.max_hp
 			party[i].stats.current_mp = party[i].stats.max_mp
-			party[i].state = PlayerCharacter.State.IDLE
-			party[i].rotation_degrees.z = 0
-			party[i].position = Vector3(i * 2.0 - 2.0, 0.5, 5.0)
-			party[i].last_attack_target = null
+			_reset_member_for_arena(party[i], i)
 	# Replenish items
+	_refresh_item_capacities()
 	for key in items:
 		items[key]["count"] = items[key]["max"]
+	arena.reset_portal()
 	_spawn_enemies()
 	camera_controller.snap_to_target()

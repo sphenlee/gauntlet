@@ -41,6 +41,10 @@ var mesh: MeshInstance3D
 var collision: CollisionShape3D
 var hp_bar: MeshInstance3D
 
+func ensure_tactic_slots() -> void:
+	while tactics.size() < stats.tactic_slot_count():
+		tactics.append(Tactic.new())
+
 func _ready() -> void:
 	# Find child nodes created programmatically
 	for child in get_children():

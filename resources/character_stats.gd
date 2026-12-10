@@ -13,6 +13,14 @@ extends Resource
 @export var level: int = 1
 @export var experience: int = 0
 
+enum SkillResult { OK, UNKNOWN_NODE, ALREADY_LEARNED, NOT_ADJACENT, INSUFFICIENT_SP, INVALID_EFFECT, INFUSION_SLOTS_FULL }
+enum JobResult { OK, UNKNOWN_JOB, INVALID_SLOT, LEVEL_TOO_LOW, PRIMARY_REQUIRED, SLOT_FILLED, DUPLICATE_JOB }
+
+@export var skill_points: int = 5
+@export var learned_skill_ids: Array[StringName] = []
+@export var primary_job: StringName = &""
+@export var secondary_job: StringName = &""
+
 # Weapon
 @export var weapon_name: String = "Dagger"
 @export var weapon_pow: int = 5
@@ -36,7 +44,33 @@ func is_alive() -> bool:
 	return current_hp > 0
 
 func get_attack_power() -> int:
-	return strength + weapon_pow
+	return strength + get_weapon_power()
+
+func get_weapon_power() -> int:
+	var bonus_percent := 0
+	for slot in [1, 2]:
+		for node in _selected_job_nodes(slot):
+			if node["effect"] == SkillGrid.Effect.WEAPON_POWER and node["id"] in learned_skill_ids:
+				bonus_percent += node["amount"]
+	return int(floor(weapon_pow * (1.0 + bonus_percent / 100.0)))
+
+func infusion_slot_count() -> int:
+	var count := 2 if primary_job != &"" else 1
+	for slot in [1, 2]:
+		for node in _selected_job_nodes(slot):
+			if node["effect"] == SkillGrid.Effect.INFUSION_SLOT and node["id"] in learned_skill_ids:
+				count += node["amount"]
+	return mini(count, 5)
+
+func magic_strength_bonus(job_id: StringName) -> int:
+	var bonus_percent := 0
+	for slot in [1, 2]:
+		if _selected_job(slot) != job_id:
+			continue
+		for node in _selected_job_nodes(slot):
+			if node["effect"] == SkillGrid.Effect.MAGIC_STRENGTH and node["id"] in learned_skill_ids:
+				bonus_percent += node["amount"]
+	return bonus_percent
 
 func exp_to_next_level() -> int:
 	return int(50.0 * pow(level, 1.5))
@@ -44,14 +78,16 @@ func exp_to_next_level() -> int:
 func gain_exp(amount: int) -> bool:
 	# Returns true if levelled up
 	experience += amount
-	if experience >= exp_to_next_level():
+	var levelled_up := false
+	while experience >= exp_to_next_level():
 		experience -= exp_to_next_level()
 		level_up()
-		return true
-	return false
+		levelled_up = true
+	return levelled_up
 
 func level_up() -> void:
 	level += 1
+	skill_points += 5
 	max_hp += growth_hp
 	max_mp += growth_mp
 	strength += growth_str
@@ -61,3 +97,123 @@ func level_up() -> void:
 	# Full heal on level up
 	current_hp = max_hp
 	current_mp = max_mp
+
+func skill_status(id: StringName) -> SkillResult:
+	var node := _skill_node(id)
+	if node.is_empty():
+		return SkillResult.UNKNOWN_NODE
+	if id in learned_skill_ids:
+		return SkillResult.ALREADY_LEARNED
+
+	if node["effect"] == SkillGrid.Effect.INFUSION_SLOT and infusion_slot_count() >= 5:
+		return SkillResult.INFUSION_SLOTS_FULL
+
+	var position: Vector2i = node["position"]
+	var adjacent := false
+	if node.has("job_id"):
+		for core_node in SkillGrid.CORE_NODES:
+			if core_node["id"] in learned_skill_ids and SkillGrid.is_adjacent(core_node["position"], position):
+				adjacent = true
+				break
+		if not adjacent:
+			for slot in [1, 2]:
+				for learned in _selected_job_nodes(slot):
+					if learned["id"] in learned_skill_ids and SkillGrid.is_adjacent(learned["position"], position):
+						adjacent = true
+						break
+				if adjacent:
+					break
+	else:
+		adjacent = SkillGrid.is_adjacent(SkillGrid.PORTRAIT_POSITION, position)
+		for learned_id in learned_skill_ids:
+			var learned := SkillGrid.core_node(learned_id)
+			if not learned.is_empty() and SkillGrid.is_adjacent(learned["position"], position):
+				adjacent = true
+				break
+	if not adjacent:
+		return SkillResult.NOT_ADJACENT
+	if skill_points < node.get("cost", 0):
+		return SkillResult.INSUFFICIENT_SP
+	return SkillResult.OK
+
+func learn_skill(id: StringName) -> SkillResult:
+	var result := skill_status(id)
+	if result != SkillResult.OK:
+		return result
+
+	var node := _skill_node(id)
+	var amount: int = node["amount"]
+	match node["effect"]:
+		SkillGrid.Effect.MAX_HP: max_hp += amount
+		SkillGrid.Effect.MAX_MP: max_mp += amount
+		SkillGrid.Effect.STRENGTH: strength += amount
+		SkillGrid.Effect.DEFENSE: defense += amount
+		SkillGrid.Effect.AGILITY: agility += amount
+		SkillGrid.Effect.LUCK: luck += amount
+		SkillGrid.Effect.TACTIC_SLOT, SkillGrid.Effect.ITEM_CAPACITY, SkillGrid.Effect.INFUSION_SLOT, SkillGrid.Effect.WEAPON_POWER, SkillGrid.Effect.MAGIC_STRENGTH, SkillGrid.Effect.SPELL: pass
+		_:
+			push_error("Unsupported skill effect for node: %s" % id)
+			return SkillResult.INVALID_EFFECT
+	skill_points -= node.get("cost", 0)
+	learned_skill_ids.append(id)
+	return SkillResult.OK
+
+func _skill_node(id: StringName) -> Dictionary:
+	var node := SkillGrid.core_node(id)
+	if not node.is_empty():
+		return node
+	for slot in [1, 2]:
+		for job_node in _selected_job_nodes(slot):
+			if job_node["id"] == id:
+				return job_node
+	return {}
+
+func _selected_job(slot: int) -> StringName:
+	return primary_job if slot == 1 else secondary_job
+
+func _selected_job_nodes(slot: int) -> Array[Dictionary]:
+	var job_id := _selected_job(slot)
+	if job_id == &"":
+		return []
+	return SkillGrid.job_nodes(job_id, slot)
+
+func tactic_slot_count() -> int:
+	var count := 5
+	for node in SkillGrid.CORE_NODES:
+		if node["effect"] == SkillGrid.Effect.TACTIC_SLOT and node["id"] in learned_skill_ids:
+			count += node["amount"]
+	return count
+
+func item_capacity_bonus(item_id: StringName) -> int:
+	var bonus := 0
+	for node in SkillGrid.CORE_NODES:
+		if node["effect"] == SkillGrid.Effect.ITEM_CAPACITY and node["item_id"] == item_id and node["id"] in learned_skill_ids:
+			bonus += node["amount"]
+	return bonus
+
+func select_job(slot: int, job_id: StringName) -> JobResult:
+	if not SkillGrid.is_job(job_id):
+		return JobResult.UNKNOWN_JOB
+	if slot != 1 and slot != 2:
+		return JobResult.INVALID_SLOT
+	if slot == 1:
+		if primary_job != &"":
+			return JobResult.SLOT_FILLED
+		if level < 5:
+			return JobResult.LEVEL_TOO_LOW
+		primary_job = job_id
+		var definition := SkillGrid.job_definition(job_id)
+		weapon_name = definition["weapon"]
+		weapon_pow = definition["pow"]
+		weapon_range = definition["range"]
+	else:
+		if secondary_job != &"":
+			return JobResult.SLOT_FILLED
+		if primary_job == &"":
+			return JobResult.PRIMARY_REQUIRED
+		if level < 20:
+			return JobResult.LEVEL_TOO_LOW
+		if job_id == primary_job:
+			return JobResult.DUPLICATE_JOB
+		secondary_job = job_id
+	return JobResult.OK

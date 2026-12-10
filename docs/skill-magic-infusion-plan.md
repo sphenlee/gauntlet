@@ -9,11 +9,11 @@ jobs and learned abilities; the combat system consumes them; infusions then
 modify that same combat system. Each phase should leave existing attack, item,
 charging and tactics behavior playable.
 
-The current prototype has character levels and weapon POW/range, five fixed
-tactics rows, and a hard-coded Fire spell available to the Mage. It has no SP,
-skill grid, job selection, elemental affinities, status effects or infusion
-inventory. Magic targeting and tactics currently assume Fire targets an enemy.
-The main menu only opens tactics. There is no game-state save/load yet.
+The current prototype has character levels, SP, a playable core skill grid,
+expandable tactics rows and weapon POW/range, plus a hard-coded Fire spell
+available to the Mage. It has job selection, checkpoint saves, and no elemental
+affinities, status effects or infusion inventory. Magic targeting and tactics
+currently assume Fire targets an enemy.
 
 ## Decisions to settle before the affected phase
 
@@ -85,6 +85,9 @@ them explicitly provisional rather than treating them as established design.
 - Test ring counts and adjacency, exact-cost and insufficient-SP purchases,
   repeated purchases, individual character state and multiple level-ups.
 
+The phase 1 data and focused headless tests are implemented. Selecting a job
+records the selection, but weapon changes and outer job areas are phase 3.
+
 ## 2. Playable core grid
 
 - Add Skills to the main menu and a paused grid screen. Show the portrait,
@@ -100,10 +103,14 @@ them explicitly provisional rather than treating them as established design.
 - Verify a player can navigate and purchase the 18 core nodes, see their
   effects, switch characters, and use newly unlocked tactic rows.
 
+The core grid screen, tactics rows and party item-capacity integration are
+implemented. Job selection and the outer job areas remain for phase 3.
+
 ## 3. Jobs, outer grid and weapons
 
-- At character levels 5 and 20, enable the respective job-selection cells;
-  selecting a job costs no SP and reveals that half of the grid. The first job
+- At character levels 5 and 20, enable primary and secondary job selection
+  from the portrait; selecting a job costs no SP and reveals that half of the
+  grid. The first job
   is primary and determines the weapon and attack; the second must be different
   and supplies its own skills without replacing the primary weapon. Choices
   are permanent. Job selection does not provide an active starting point:
@@ -122,6 +129,14 @@ them explicitly provisional rather than treating them as established design.
 - Record learned spell and infusion-slot effects even before their combat/UI
   phases are complete. Verify level gates, both halves, connectivity, a second
   job not changing the weapon, and independent builds for all characters.
+
+Implemented: shared job and weapon definitions now drive level-gated, permanent
+job selection; the first job equips its weapon and the second leaves it intact.
+Selecting jobs reveals the corresponding generated outer half. Outer-grid
+purchases apply stat and weapon-power bonuses, record spell and school bonuses,
+and enforce the five-slot cap while leaving the other nodes reachable. Focused
+headless tests cover both halves, purchases and weapon mappings; run them when
+Godot is available in the validation environment.
 
 ## 4. Shared magic and combat foundation
 
@@ -213,11 +228,11 @@ them explicitly provisional rather than treating them as established design.
   primary job, learned spell or weapon skills, infusions, and level 20 secondary
   job. Test party-wide item bonuses and mixed character builds alongside manual
   commands and tactics.
-- When implementing the existing gauntlet.md save/load TODO, persist SP,
-  learned nodes, jobs, tactic rows, infusion inventory and equipped slots using
-  stable IDs; restore without reapplying bonuses or duplicating items. Include
-  any migration needed for existing Fire tactics. Until save/load exists,
-  verify state survives normal arena transitions and game-over flow.
+- Checkpoint saves already persist SP, learned nodes, jobs and tactic rows
+  using stable IDs. Extend the versioned format for infusion inventory and
+  equipped slots when those features exist, without duplicating effects or
+  items. Include migration for existing Fire tactics when phase 4 replaces
+  Fire. See [saving](./saving.md).
 - Run focused automated checks for progression, grid connectivity, targeting,
   statuses and infusion effects, plus a Godot headless project/import check and
   keyboard/gamepad playthrough. Tune provisional costs and values after the

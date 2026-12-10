@@ -112,7 +112,7 @@ circle/cursor — left/right for enemies, up/down for party members.
 
 UI
 --
-The UI contains 4 main areas.
+The UI contains 5 main areas.
 
  * top left is the info area; this shows info about a selected enemy when in selection mode, or choosing
    a target in command mode.
@@ -127,6 +127,7 @@ The UI contains 4 main areas.
      * Character's mana points (MP) — text overlaid on the bar
      * The party leader's row has a blue-tinted background highlight
      * Any status effects shown with icons (not yet implemented)
+ * immediately left of the character info area is the current stock and maximum for each item.
 
 Additionally:
  * Billboarded HP bars float above each character (blue) and enemy (orange) in the 3D world.
@@ -257,6 +258,13 @@ Show the following entries:
  * Tactics - open tactics editor
  * Skills - open the skill grid
 
+Saving
+------
+
+Choose one of ten save slots on startup. The game automatically saves an
+arena-entry checkpoint in human-editable JSON; see [saving](docs/saving.md)
+for locations, editing instructions, and checkpoint behavior.
+
 
 Tactics - Character "AI"
 ------------------------
@@ -334,7 +342,6 @@ Combat & Actions
   fire projectile visual, red targeting arc)
 * More spells for each school
 * Status effects — buffs, debuffs, icons in character info area
-* More weapon types with different POW stats and ranges
 * Character stats screen in main menu (stats on right side)
 
 Arenas & Progression
@@ -365,4 +372,3 @@ UI & Polish
 * Damage/heal number animations (scale bounce, etc.)
 * Screen shake on hits
 * Battle start/end transitions
-* Save/load game state

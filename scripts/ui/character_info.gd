@@ -147,12 +147,14 @@ func _process(_delta: float) -> void:
 
 		# Update HP
 		if hp_bar:
+			hp_bar.max_value = character.stats.max_hp
 			hp_bar.value = character.stats.current_hp
 		if hp_label:
 			hp_label.text = "%d/%d" % [character.stats.current_hp, character.stats.max_hp]
 
 		# Update MP
 		if mp_bar:
+			mp_bar.max_value = character.stats.max_mp
 			mp_bar.value = character.stats.current_mp
 		if mp_label:
 			mp_label.text = "%d/%d" % [character.stats.current_mp, character.stats.max_mp]
