@@ -7,6 +7,24 @@ Many spells come in multiple levels of strength. They use a common root
 with suffixes to indicate the level. The second level spell has the same strength as
 first level, but targets all enemies in range. The fourth level is the same as third, but
 targets all enemies in range.
+For these all-enemy spells, range is measured from the selected enemy: the
+spell affects valid enemies within a radius of that target.
+The all-enemy versions cost more MP than their corresponding single-target
+versions.
+If a selected enemy is defeated while a spell is charging, the spell is
+cancelled without spending MP.
+
+Characters start without spells, including the character named Mage. Job spells
+are learned through the skill grid; Pyre is learned through the Red Mage grid.
+Higher-level spell nodes have no separate prerequisite requiring earlier spell
+levels; the normal grid-adjacency and SP rules apply.
+Magic damage uses STR. Magic-strength bonuses from a job apply only to spells
+of that job's school; they do not increase STR for unrelated actions.
+Reapplying Shell, Darkness or Sleep refreshes its duration to 30 seconds; their
+effects do not stack. Status timers pause while the game is paused.
+Beneficial status effects are removed when a character is KO'd and are not
+restored on revival. All status effects are cleared when the party enters the
+next arena.
 
 Green Magic
 -----------
@@ -15,9 +33,12 @@ Green magic is earth and water elemental, with healing and protective spells.
 
 * Terra/Terris/Terara/Terrom: earth element damage
 * Aqua/Aquis/Aquara/Aquom: water element damage
-* Cure/Curara/Curom: restore health (25%, 50% and 100%)
+* Cure/Curara/Curom: restore health (25%, 50% and 100% - all levels are single target)
 * Shell: increase defense by 1.5x for 30s
 * Arise: restore KO character to 25% health
+
+Green Magic Infusions increase damage spell power, but do not affect the fixed
+healing percentages of Cure/Curara/Curom, Shell or Arise.
 
 Blue Magic
 ----------
@@ -27,8 +48,16 @@ the party and harmful for enemies).
 
 * Gale/Galis/Galara/Galom: air element damage
 * Frost/Frostis/Frostara/Frostom: ice element damage
-* Darkness: reduces an enemy's accuracy to 0 for 30s
+* Darkness: reduces an enemy's weapon-attack accuracy to 0 for 30s
 * Sleep: stops an enemy from performing any actions for 30s (or until hit by a weapon attack)
+
+An enemy affected by Darkness always misses weapon attacks. Normally, enemy
+weapon hit chance is `100 / (100 + target AGL)`.
+Sleep pauses an enemy's current charge, which resumes when it wakes. Any
+successful weapon hit wakes the enemy, even if the attack is absorbed or deals
+no damage.
+Blue Magic Infusions increase damage spell power, but do not affect Darkness
+or Sleep.
 
 Red Magic
 ---------
@@ -44,4 +73,8 @@ Arcane Magic
 
 Arcane magic is the top tier magic,
 
-* Light: ultimate non-elemental damage
+* Umbra: non-elemental damage
+* Lux: ultimate non-elemental damage
+
+Umbra and Lux are available only while a Dark Infusion or Light Infusion,
+respectively, is equipped. See [infusions](./infusions.md).

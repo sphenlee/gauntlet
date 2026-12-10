@@ -1,0 +1,206 @@
+# Provisional playtesting defaults
+
+These are starting values and content for implementation, not final design
+decisions. Adjust them after playtesting. The agreed rules in
+[skills](./skills.md), [magic](./magic.md), [infusions](./infusions.md) and
+[gauntlet.md](../gauntlet.md) take precedence; follow the
+[implementation plan](./skill-magic-infusion-plan.md) for sequencing.
+
+## Skill grid
+
+### Node costs and bonuses
+
+| Node | SP | Effect |
+|---|---:|---|
+| HP | 2 | +10 maximum HP |
+| MP | 2 | +5 maximum MP |
+| STR, DEF, AGL or LCK | 2 | +2 to the stat |
+| Tactics row | 3 | +1 row, up to 10 total |
+| Item capacity | 3 | +1 maximum of the specified item for the party |
+| Infusion slot | 3 | +1 primary-weapon slot, up to 5 total |
+| Job weapon power | 2 | +2% primary-weapon POW |
+| Job magic strength | 2 | +2% effective STR for that job's magic school |
+
+Spell-node costs are listed below. Slot and job-specific percentage bonuses
+from both jobs affect the primary weapon or the relevant school, respectively.
+Add percentages of the same kind together; for example, two +2% magic-strength
+nodes and one +10% matching magic infusion produce 114% effective STR for that
+school's damage spells. Strength Infusions and job weapon-power nodes add
+together similarly for weapon POW. Neither bonus changes the displayed base
+STR or the damage of unrelated actions.
+
+Increasing maximum HP or MP does not automatically restore the increase.
+An item-capacity increase changes that item's maximum immediately; the extra
+item is supplied on the next normal replenishment. Each character can learn
+each item node, so a party of three can add up to three to each item's maximum.
+
+### Core layout
+
+Use the six stat types on the first ring, so all are initially reachable.
+For the second ring, use the four remaining HP, MP, STR and DEF nodes, five
+tactics nodes, and one node each for potion, hi-potion and revive capacity.
+This keeps the agreed 18-cell core; AGL and LCK have one core node each, while
+the other four stats have two. This distribution is provisional.
+
+### Job areas
+
+Each unlocked job area contains 36 cells including three infusion-slot nodes.
+These content counts are provisional:
+
+| Job | Spell nodes | Stat nodes | Magic-strength nodes | Weapon-power nodes | Slot nodes |
+|---|---:|---:|---:|---:|---:|
+| Knight | 0 | 18 | 0 | 15 | 3 |
+| Two-handed job | 0 | 18 | 0 | 15 | 3 |
+| Archer | 0 | 18 | 0 | 15 | 3 |
+| Green Mage | 13 | 12 | 8 | 0 | 3 |
+| Blue Mage | 10 | 12 | 11 | 0 | 3 |
+| Red Mage | 12 | 12 | 9 | 0 | 3 |
+
+For each weapon job's 18 stat nodes, use six HP, four STR, four DEF, two AGL,
+one MP and one LCK. For each mage's 12 stat nodes, use four MP, three AGL,
+three LCK, one HP and one DEF. Use the same per-node bonuses as the core.
+Weapon-power nodes from a secondary weapon job also improve the primary
+weapon's POW; this is a provisional way to make both jobs useful.
+
+Place the three slot nodes on the outermost ring, and arrange the remaining
+nodes so each has a path from the core that never requires a slot node.
+Validate connectivity for both halves with all slot nodes blocked. A precise
+cell-by-cell arrangement and a name for the two-handed job remain content
+work; these defaults do not invent extra weapon abilities.
+
+## Weapons
+
+Initial base values, in Godot world units for range:
+
+| Weapon | POW | Range |
+|---|---:|---:|
+| Dagger | 5 | 2.5 |
+| One-handed sword | 12 | 2.5 |
+| Two-handed sword | 16 | 3.0 |
+| Bow | 9 | 12.0 |
+| Rod | 4 | 2.5 |
+| Orb | 3 | 2.5 |
+| Staff | 7 | 2.5 |
+
+The primary job replaces the dagger and determines the attack weapon; the
+second job does not replace it. The bow is ranged. Tune these values and
+animations together rather than treating range as just a UI label.
+
+## Magic
+
+### Offensive families
+
+Use this table for each four-level elemental or Astra family. A spell's node
+cost is separate from its MP cost. All-enemy versions target valid enemies
+within 5 world units of the selected enemy.
+
+| Level | Target | Power multiplier | MP | Charge | Node SP |
+|---|---|---:|---:|---:|---:|
+| 1 | Single enemy | 1.0 | 6 | 2.0 s | 2 |
+| 2 | Enemies in radius | 1.0 | 10 | 2.5 s | 3 |
+| 3 | Single enemy | 1.75 | 12 | 2.5 s | 4 |
+| 4 | Enemies in radius | 1.75 | 18 | 3.0 s | 5 |
+
+For each target, use the following provisional damage calculation:
+
+1. `effective_str = STR * (1 + school_node_bonus + matching_infusion_bonus)`.
+2. `power = (2 * effective_str + 1.5 * caster_level) * spell_multiplier`.
+3. Multiply power by independent random variance in `[0.9, 1.1]`, then
+   subtract half the target's DEF. Clamp this pre-affinity damage to at least 1.
+4. Multiply by the target's elemental affinity, or by 1 for non-elemental
+   spells. Apply the agreed affinity rules, including immunity and absorption;
+   never turn an immune result into minimum damage.
+5. Round the absolute result down to an integer, with a minimum of 1 only when
+   the unrounded magnitude is nonzero. Positive results deal damage; negative
+   results heal up to maximum HP.
+
+For example, at STR 10 and level 1, the unvaried tier-1 power before defense is
+21.5; tier 3 is 37.625. The level 2 and 4 versions use the same respective
+power per target, although variance and defenses can make actual results
+different. Keep intermediate values fractional until the final rounding.
+
+### Healing, status and arcane spells
+
+| Spell | Target/effect | MP | Charge | Node SP |
+|---|---|---:|---:|---:|
+| Cure | One living ally; 25% max HP | 6 | 2.0 s | 2 |
+| Curara | One living ally; 50% max HP | 12 | 2.5 s | 3 |
+| Curom | One living ally; 100% max HP | 24 | 3.0 s | 5 |
+| Shell | One living ally; 1.5x DEF for 30 s | 10 | 2.0 s | 3 |
+| Arise | One KO ally; revive at 25% max HP | 18 | 3.0 s | 4 |
+| Darkness | One enemy; weapon accuracy 0 for 30 s | 10 | 2.0 s | 3 |
+| Sleep | One enemy; sleep for up to 30 s | 12 | 2.5 s | 4 |
+| Umbra | One enemy; non-elemental damage, 2.25x power | 25 | 3.0 s | Infusion |
+| Lux | One enemy; non-elemental damage, 3.0x power | 40 | 3.5 s | Infusion |
+
+Round percentage healing down and restore at least 1 HP for a valid target,
+never above max HP. Cure healing and Arise are not improved by Green
+Infusions. Arcane uses the damage calculation above with base STR and no
+school-node or Red/Green/Blue infusion bonus.
+
+### Range and resolution
+
+- Default spell cast range: 12 world units from caster to selected target,
+  measured separately from the 5-unit all-enemy radius. Check valid target
+  and range at selection and again when the charge completes.
+- While charging, approach a target outside cast range. If the timer completes
+  first, wait until the target is in range before resolving. Spend MP once on
+  successful resolution, not on selection; cancel without spending it if the
+  selected enemy is defeated. Cancel without spending it if another selected
+  target becomes invalid or MP is no longer sufficient.
+- Use the target's position at resolution as the radius center. Include the
+  selected enemy and other valid living enemies in the radius; never charge MP
+  per target. Apply damage, affinity and killing-blow EXP separately to each.
+- Display unavailable spells and their costs clearly; tactics skip spells that
+  are unlearned, unaffordable or lack a valid target.
+
+## Infusion acquisition and inventory
+
+- Normal enemy: 5% chance of one infusion on defeat. Roll once per enemy,
+  independent of who lands the killing blow.
+- Boss: one guaranteed infusion on defeat, instead of the normal enemy drop
+  roll. Implement this when boss encounters are added.
+- For both, choose uniformly from the 12 currently listed types: Strength,
+  Red/Green/Blue Magic, the six elements, Light and Dark. Do not silently
+  exclude an infusion because the party cannot currently use it.
+- Drops enter the shared party inventory automatically. Equipping consumes one
+  inventory copy; removing it returns one. Replacing an occupied slot returns
+  the old infusion and equips the new one in the same operation. Duplicate
+  non-power infusions are allowed but have no additional effect.
+- Starting inventory contains no infusions. Use deterministic random seeds in
+  tests; playtest drop frequency before adjusting rates or adding rarity.
+
+## Initial affinity examples
+
+Use neutral affinity for unspecified elements and apply the one-absorption
+limit per enemy. These examples exercise the system without implying every
+enemy must have an affinity:
+
+| Enemy | Weakness | Resistance | Absorption | Immunity |
+|---|---|---|---|---|
+| Goblin | None | None | None | None |
+| Orc | None | None | None | None |
+| Skeleton | Fire | Ice | None | None |
+| Slime | Lightning | None | Water | None |
+
+Apply each distinct element's multiplier once and multiply them together.
+For example, Fire + Ice against the Skeleton gives `1.5 * 0.5 = 0.75`;
+Water + Lightning against the Slime gives `-1 * 1.5 = -1.5`, so it heals.
+
+## Playtest checks
+
+- Reach useful core nodes with the initial 5 SP; compare tactics and item
+  purchases against stat purchases. Check the level 5 and 20 job paths and
+  ensure capped slot nodes do not block access to other skills.
+- Compare melee and bow effectiveness, spell damage and MP use at several
+  levels. Check the 5-unit area radius in the current 20-unit arena and tune
+  it if multi-target spells rarely hit multiple enemies.
+- Check the party can recover after several encounters, that healing is useful
+  without making items irrelevant, and that Shell, Darkness and Sleep are
+  useful without eliminating combat pressure.
+- Track infusions earned per arena and time until a character can equip one;
+  verify the guaranteed boss reward when bosses exist. Try duplicate power
+  infusions and mixed-element attacks against resistance, weakness, immunity
+  and absorption.
+- Keep any changes here explicitly provisional until the numbers and layouts
+  are accepted and incorporated into the main design documents.

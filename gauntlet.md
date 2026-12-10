@@ -25,14 +25,14 @@ also increases with level (capped at 4 per arena). Every 10 levels there is a bo
 which is much stronger than the normal enemies (not yet implemented). Enemies
 are various fantasy style creatures and monsters.
 
-After defeating the boss, there is a "rest stop" arena where players can replenish items,
-and purchase new weapons, accessories and spells (not yet implemented).
+After defeating the boss (and before starting the first arena), there is a "rest stop" arena
+where players can replenish items, and purchase new weapons, accessories and spells (not yet implemented).
 
 Between levels, the party is partially healed (25% of max HP) and all items are replenished
 to their maximum counts.
 
-If all three party members are defeated, a "GAME OVER" message is displayed and the game
-restarts at level 1 after a 3-second delay.
+If all three party members are defeated, the player is returned to the most recent rest stop
+arena, and fully healed, to try again.
 
 Player Characters
 -----------------
@@ -57,6 +57,10 @@ and the new action starts to charge; there is no credit for the partial charge.
 After a character's attack action completes, if the target is still alive, the character automatically
 begins charging attack on the same target again. This auto-repeat is cancelled if the player opens
 the command menu or manually cancels the charge.
+
+Player character weapon attacks always hit. Enemy weapon attacks have a hit
+chance of `100 / (100 + target AGL)`; an enemy affected by Darkness always
+misses its weapon attacks.
 
 Characters and enemies should move during the charging phase to remain within range of the target of the action.
 The party leader can be moved manually by the player and this overrides the automatic movement temporarily.
@@ -125,8 +129,6 @@ The UI contains 4 main areas.
      * Any status effects shown with icons (not yet implemented)
 
 Additionally:
- * A "GAME OVER" message appears in the centre of the screen when all party members are defeated,
-   restarting at level 1 after a 3-second delay.
  * Billboarded HP bars float above each character (blue) and enemy (orange) in the 3D world.
  * Floating damage numbers appear above targets when hit — blue for damage to enemies, orange for
    damage to characters, green with a "+" prefix for healing.
@@ -194,6 +196,14 @@ Characters each get one weapon and all start with a dagger.
 The dagger is a close range weapon and has a low power (POW) stat.
 Other weapons have higher power stats.
 
+Weapon is automatically changed when the character selects their primary job.
+Green mage: rod - low power stat
+Blue mage: orb - very low power stat
+Red mage: staff - medium power stat
+Knight: One-handed sword - high power stat
+<to be decided>: two-handed sword - highest power stat
+Archer: bow - medium power stat
+
 Magic
 -----
 See [magic.md](docs/magic.md)
@@ -202,6 +212,15 @@ Elements
 --------
 Some enemies have elemental affinity. This means they might be resistant to a particular
 element (dealing half damage), or even absorb that element (damage heals instead). Enemies may also have a weakness for a specific element, causing it to do 1.5x damange.
+Enemies may also be immune to an element, causing it to deal no damage.
+
+Elemental affinities are multipliers: resistance is x0.5, absorption is x-1,
+weakness is x1.5, immunity is x0, and a neutral affinity is x1. For an attack
+with multiple elements, multiply the affinities together to obtain the total
+multiplier, applying each distinct element's affinity once even if that element
+has multiple infusions. A negative result heals instead of dealing damage.
+An enemy can absorb at most one element.
+Elemental affinities are fixed by enemy type or species.
 
 The elements are earth, water/aqua, lightning/thunder, fire, air/aero and ice/blizzard.
 (Some elements have slightly different names when naming spells).
@@ -274,7 +293,7 @@ Tactics - Conditions
 Conditions are as follows:
 * Enemy - Any: triggers is any enemy is detected, selects one at random
 * Enemy - Closest: triggers if an enemy is detected, selects the closest
-* Enemy - Party Leader Target: triggers if the part leader is targetting an enemy
+* Enemy - Party Leader Target: triggers if the party leader is targetting an enemy
     and targets the same enemy
 
 * Ally - KO: ally has 0 hp
@@ -292,6 +311,7 @@ Tactics - Actions
 Actions are as follows:
 * Attack - use the attack action
 * Item: <item> - one action per item in the game, uses the specific item
+* Magic: <spell> - one action per spell in the game
 
 Some actions also include an implicit condition which is AND-ed with the
 chosen condition. For example, items like potions will not be used

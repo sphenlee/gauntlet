@@ -83,8 +83,9 @@ func _handle_idle(_delta: float) -> void:
 		pass
 	else:
 		# Non-leader: slow to stop when idle
-		velocity.x = move_toward(velocity.x, 0, move_speed)
-		velocity.z = move_toward(velocity.z, 0, move_speed)
+		pass
+		#velocity.x = move_toward(velocity.x, 0, move_speed)
+		#velocity.z = move_toward(velocity.z, 0, move_speed)
 
 func _handle_charging(delta: float) -> void:
 	charge_time += delta
