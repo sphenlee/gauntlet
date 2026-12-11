@@ -10,10 +10,9 @@ modify that same combat system. Each phase should leave existing attack, item,
 charging and tactics behavior playable.
 
 The current prototype has character levels, SP, a playable core skill grid,
-expandable tactics rows and weapon POW/range, plus a hard-coded Fire spell
-available to the Mage. It has job selection, checkpoint saves, and no elemental
-affinities, status effects or infusion inventory. Magic targeting and tactics
-currently assume Fire targets an enemy.
+expandable tactics rows and weapon POW/range. It has job selection, checkpoint
+saves, learned Pyre and elemental combat affinities. The other spell families,
+status effects and infusion inventory are not implemented yet.
 
 ## Decisions to settle before the affected phase
 
@@ -144,7 +143,8 @@ Godot is available in the validation environment.
   school, level, target type, range, MP cost, charge duration, element and
   effect. Use the same learned/available ability checks, targeting and action
   execution for manual commands and tactics. Replace Fire with job-gated Pyre
-  and handle existing Fire tactics explicitly.
+  and handle existing Fire tactics explicitly. Preserve the provisional MP
+  refund once per successful damaging or healing cast, not once per target.
 - Extend the command menu to select learned spells by school, show MP costs and
   reject unavailable or unaffordable choices. Route hostile, living-ally and
   KO-ally spells to appropriate target selection; support all-enemy spells
@@ -167,6 +167,12 @@ Godot is available in the validation environment.
   behavior, including multi-target attacks.
 - Test manual and tactics paths, invalid targets, MP spent once, affinity
   outcomes and regression of existing attack/item actions.
+
+Implemented: learned Pyre uses the shared spell, targeting and tactics paths;
+legacy Fire tactics migrate to Pyre without bypassing its unlock. The shared
+combat path supports elemental affinities, area resolution and effective-cast
+MP refunds. Additional playable spells and status effects remain in phases 5
+and 6.
 
 ## 5. Offensive spell families
 
@@ -231,8 +237,8 @@ Godot is available in the validation environment.
 - Checkpoint saves already persist SP, learned nodes, jobs and tactic rows
   using stable IDs. Extend the versioned format for infusion inventory and
   equipped slots when those features exist, without duplicating effects or
-  items. Include migration for existing Fire tactics when phase 4 replaces
-  Fire. See [saving](./saving.md).
+  items. Existing Fire tactics already migrate when loaded. See
+  [saving](./saving.md).
 - Run focused automated checks for progression, grid connectivity, targeting,
   statuses and infusion effects, plus a Godot headless project/import check and
   keyboard/gamepad playthrough. Tune provisional costs and values after the

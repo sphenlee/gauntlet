@@ -33,9 +33,9 @@ JSON keys and IDs are case-sensitive. Each file contains:
 - `characters`: exactly three entries, in `hero`, `warrior`, `mage` order.
 - `items`: current counts for `potion`, `hi_potion`, and `revive`.
 
-Numeric character fields and the arena number must be whole numbers no greater
-than 1,000,000. Level, arena, and base `max_hp` must be positive; the other
-numeric character fields must be nonnegative.
+Except for `mp_regen_progress`, numeric character fields and the arena number
+must be whole numbers no greater than 1,000,000. Level, arena, and base
+`max_hp` must be positive; the other numeric character fields must be nonnegative.
 
 Each character entry contains:
 
@@ -49,6 +49,8 @@ Each character entry contains:
   `growth_agl`, `growth_lck`; these increments apply to future level-ups.
 - `current_hp`, `current_mp`: checkpoint values, no greater than the
   corresponding derived maximum. Zero HP means the character is KO.
+- `mp_regen_progress`: fractional progress toward the next MP, from 0 inclusive
+  to 1 exclusive. Older saves without this field load with zero progress.
 - `primary_job`, `secondary_job`: empty strings or IDs `knight`,
   `two_handed_sword`, `archer`, `green_mage`, `blue_mage`, `red_mage`.
   A primary job requires level 5; a different secondary requires level 20.
@@ -68,8 +70,12 @@ Each character entry contains:
 Valid tactic conditions are `none`, `enemy_any`, `enemy_closest`,
 `enemy_leader_target`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
 `ally_any`. Actions are `none`, `attack`, `item_potion`, `item_hi_potion`,
-`item_revive`, and `spell_fire`. `spell_fire` is the current prototype and
-will need migration when the planned magic system replaces it.
+`item_revive`, and `spell_<id>` for any spell defined in the spell catalog,
+for example `spell_pyre`. The retired prototype action `spell_fire` is
+migrated to `spell_pyre` on load, keeping the row's enabled state. Spell rows
+for unlearned spells are kept and shown as unavailable in the tactics editor,
+but omitted from the action picker. The tactic is skipped until the spell is
+learned and affordable.
 
 Item maximums, tactic-row capacity, weapon power bonuses, spell unlocks and
 infusion slot counts are derived from learned nodes; do not add them as

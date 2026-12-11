@@ -111,7 +111,7 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	body.add_child(details)
 
 	var help := Label.new()
-	help.text = "Move: D-pad / WASD / arrows    Learn: A / Enter    Character: L1/R1 / Q/E    Back: B / Backspace"
+	help.text = "Navigate: D-pad / arrows    Learn: X / Enter    Character: L1/R1 / Q/E    Back: Circle / Backspace"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_font_size_override("font_size", 16)
 	layout.add_child(help)
@@ -139,13 +139,13 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("tactics_next_char"):
 		character_index = (character_index + 1) % party.size()
 		cursor_position = Vector2i.ZERO
-	elif event.is_action_pressed("move_left") or event.is_action_pressed("enemy_select_prev"):
+	elif event.is_action_pressed("menu_left"):
 		_move_cursor(Vector2.LEFT)
-	elif event.is_action_pressed("move_right") or event.is_action_pressed("enemy_select_next"):
+	elif event.is_action_pressed("menu_right"):
 		_move_cursor(Vector2.RIGHT)
-	elif event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+	elif event.is_action_pressed("menu_up"):
 		_move_cursor(Vector2.UP)
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+	elif event.is_action_pressed("menu_down"):
 		_move_cursor(Vector2.DOWN)
 	elif event.is_action_pressed("action_confirm"):
 		_learn_selected()
@@ -173,9 +173,9 @@ func _move_cursor(direction: Vector2) -> void:
 func _handle_job_picker_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("action_cancel"):
 		job_picker_slot = 0
-	elif event.is_action_pressed("move_left") or event.is_action_pressed("enemy_select_prev"):
+	elif event.is_action_pressed("menu_left"):
 		job_choice_index = (job_choice_index - 1 + job_choices.size()) % job_choices.size()
-	elif event.is_action_pressed("move_right") or event.is_action_pressed("enemy_select_next"):
+	elif event.is_action_pressed("menu_right"):
 		job_choice_index = (job_choice_index + 1) % job_choices.size()
 	elif event.is_action_pressed("action_confirm"):
 		var character := party[character_index]

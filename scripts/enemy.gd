@@ -5,14 +5,25 @@ signal hp_changed(enemy: Enemy)
 signal died(enemy: Enemy)
 signal charge_started(enemy: Enemy, target: Node3D)
 signal damage_taken(enemy: Enemy, amount: int)
+signal healed(enemy: Enemy, amount: int)
 
 enum State { IDLE, CHARGING, ACTING, DEAD }
+
+const DamageResolver = preload("res://resources/combat_damage.gd")
 
 @export var stats: CharacterStats
 @export var move_speed: float = 4.0
 @export var attack_range: float = 2.0
 @export var charge_duration_min: float = 1.5
 @export var charge_duration_max: float = 3.0
+@export var affinities: Dictionary[StringName, int]:
+	get:
+		return _affinities.duplicate()
+	set(value):
+		if not set_affinities(value):
+			push_warning("Invalid enemy affinities: use valid nonempty elements and at most one absorption.")
+
+var _affinities: Dictionary[StringName, int] = {}
 
 var state: State = State.IDLE
 var charge_time: float = 0.0
@@ -134,16 +145,46 @@ func _calculate_damage() -> int:
 	var variance = randf_range(0.85, 1.15)
 	return maxi(1, int(base * variance))
 
-func take_hit(damage: int) -> void:
-	if state == State.DEAD:
-		return
-	var reduced = maxi(1, damage - stats.defense)
-	stats.take_damage(reduced)
+func set_affinities(value: Dictionary[StringName, int]) -> bool:
+	var absorbed := 0
+	for element in value:
+		if element == &"" or value[element] < DamageResolver.Affinity.NEUTRAL or value[element] > DamageResolver.Affinity.ABSORB:
+			return false
+		if value[element] == DamageResolver.Affinity.ABSORB:
+			absorbed += 1
+	if absorbed > 1:
+		return false
+	_affinities = value.duplicate()
+	return true
+
+func take_hit(damage: int, elements: Array[StringName] = []) -> int:
+	return _apply_combat_damage(float(damage), 1.0, elements)
+
+func take_spell_hit(power: float, elements: Array[StringName] = []) -> int:
+	return _apply_combat_damage(power, 0.5, elements)
+
+func _apply_combat_damage(power: float, defense_factor: float, elements: Array[StringName]) -> int:
+	if state == State.DEAD or not stats.is_alive():
+		return 0
+	var amount := DamageResolver.resolve(power, float(stats.defense), defense_factor, elements, _affinities)
+	var previous_hp := stats.current_hp
+	if amount > 0:
+		stats.take_damage(amount)
+		amount = previous_hp - stats.current_hp
+	elif amount < 0:
+		stats.heal(-amount)
+		amount = previous_hp - stats.current_hp
+	if amount == 0:
+		return 0
 	hp_changed.emit(self)
-	damage_taken.emit(self, reduced)
-	_flash_damage()
-	if not stats.is_alive():
-		_die()
+	if amount > 0:
+		damage_taken.emit(self, amount)
+		_flash_damage()
+		if not stats.is_alive():
+			_die()
+	else:
+		healed.emit(self, -amount)
+	return amount
 
 func _flash_damage() -> void:
 	if mesh:

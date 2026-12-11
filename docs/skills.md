@@ -50,11 +50,11 @@ learn. The player moves a cursor around the grid and can select skills if they h
 After learning a skill, the SP is deducted, and the adjacent cells are made available.
 Characters start with 5 SP at level 1 and gain 5 SP for each level gained.
 
-Open Skills from the main menu. Use the D-pad, left stick, WASD or arrow keys to move around the grid, A/Enter
+Open Skills from the main menu. Use the D-pad or arrow keys to navigate the grid, X/Enter
 to learn a skill, and L1/R1 or Q/E to switch characters. At level 5, confirm
 on the portrait and use left/right to choose a permanent primary job. At level
 20, confirm on the portrait again to choose a different secondary job.
-B/Backspace returns to the main menu. The screen shows each node's cost, effect
+Circle/Backspace returns to the main menu. The screen shows each node's cost, effect
 and availability; selecting a job reveals its half of the outer grid.
 
 Infusion slot nodes from either job can increase the primary weapon's slots, but
@@ -109,17 +109,23 @@ The next 3 layers (72 cells total, 36 cells for each semicircular half) are for 
 === Green Mage
 * the Green Magic spells (see [magic](./magic.md))
 * upgrades for stats, mostly MP, AGL, LCK
+* level 3 and 4 spells on the outer ring; magic-strength bonuses swap into the
+  spells' former cells
 * 3 additional infusion slots
 
 === Blue Mage
 * the Blue Magic spells (see [magic](./magic.md))
 * upgrades for stats, mostly MP, AGL, LCK
+* level 3 and 4 spells on the outer ring; magic-strength bonuses swap into the
+  spells' former cells
 * 3 additional infusion slots
 * (rest to be decided and added here)
 
 === Red Mage
 * the Red Magic spells (see [magic](./magic.md))
 * upgrades for stats, mostly MP, AGL, LCK
+* level 3 and 4 spells on the outer ring; magic-strength bonuses swap into the
+  spells' former cells
 * 3 additional infusion slots
 * (rest to be decided and added here)
 

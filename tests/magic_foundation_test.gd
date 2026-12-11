@@ -1,0 +1,200 @@
+extends SceneTree
+
+var failures := 0
+var game: GameManager
+var caster: PlayerCharacter
+var enemy: Enemy
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+func _press(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	game._input(event)
+
+func _run() -> void:
+	game = GameManager.new()
+	game.show_startup_picker = false
+	root.add_child(game)
+	game.set_process(false)
+	caster = game.party[0]
+	enemy = game.enemies[0]
+	for member in game.party:
+		member.set_physics_process(false)
+		member.tactics[0].enabled = false
+	enemy.set_physics_process(false)
+	caster.position = Vector3.ZERO
+	enemy.position = Vector3(3, 0, 0)
+	_test_manual_menu()
+	_test_charge_validation()
+	_test_damage_scaling()
+	_test_area_and_healing_resolution()
+	paused = false
+	game.queue_free()
+	if failures == 0:
+		print("Magic foundation tests passed")
+		quit(0)
+	else:
+		push_error("%d magic foundation test(s) failed" % failures)
+		quit(1)
+
+func _test_manual_menu() -> void:
+	caster.tactics[0].action = Tactic.Action.SPELL_FIRE
+	game.tactics_editor.open_editor()
+	var row := game.tactics_editor.grid_container.get_child(0)
+	var action_label := row.get_child(0).get_child(0).get_child(2) as Label
+	_check(action_label.text.contains("Pyre") and action_label.text.contains("unavailable"), "Migrated unlearned Fire tactics should remain visibly unavailable")
+	game.tactics_editor.visible = false
+	_press(&"action_confirm")
+	_check("Magic" not in game.command_menu.actions, "Characters without a magic job must not start with a spell")
+	_press(&"action_cancel")
+	caster.stats.level = 5
+	_check(caster.stats.select_job(1, &"red_mage") == CharacterStats.JobResult.OK, "Red Mage should be selectable")
+	_press(&"action_confirm")
+	_check("Magic" in game.command_menu.actions, "A magic school should be available after selecting its job")
+	_press(&"menu_down")
+	_press(&"action_confirm")
+	_check(game.command_menu.submenu_items[0]["name"] == "Red Mage", "Magic should be grouped by school")
+	var gamepad_confirm := InputEventJoypadButton.new()
+	gamepad_confirm.button_index = JOY_BUTTON_A
+	gamepad_confirm.pressed = true
+	game._input(gamepad_confirm)
+	_check(game.command_menu.submenu_items[0]["disabled"], "Unlearned Pyre must be visible but unavailable")
+	_press(&"action_confirm")
+	_check(game.game_state == GameManager.GameState.COMMAND_MENU, "An unlearned spell cannot enter targeting")
+	_press(&"action_cancel")
+	_check(game.command_menu.submenu_items[0]["name"] == "Red Mage", "Cancelling spell selection should return to schools")
+	_press(&"action_cancel")
+	_press(&"action_cancel")
+	caster.stats.learned_skill_ids.append(&"1_red_mage_spell_pyre")
+	caster.stats.current_mp = 5
+	_press(&"action_confirm")
+	_press(&"menu_down")
+	_press(&"action_confirm")
+	_press(&"action_confirm")
+	_check(game.command_menu.submenu_items[0]["disabled"], "Unaffordable Pyre should be disabled")
+	_press(&"action_confirm")
+	_check(game.game_state == GameManager.GameState.COMMAND_MENU, "An unaffordable spell cannot enter targeting")
+	_press(&"action_cancel")
+	_press(&"action_cancel")
+	_press(&"action_cancel")
+	caster.stats.current_mp = 50
+	_press(&"action_confirm")
+	_press(&"menu_down")
+	_press(&"action_confirm")
+	_press(&"action_confirm")
+	_press(&"action_confirm")
+	_check(game.game_state == GameManager.GameState.TARGET_SELECT, "A learned affordable spell should select an enemy")
+	enemy.position = Vector3(20, 0, 0)
+	_press(&"action_confirm")
+	_check(game.game_state == GameManager.GameState.TARGET_SELECT and caster.state == PlayerCharacter.State.IDLE, "Manual selection must reject an out-of-range target")
+	enemy.position = Vector3(3, 0, 0)
+	_press(&"action_confirm")
+	_check(caster.charge_action == "magic:pyre" and caster.charge_duration == 2.0, "Manual Pyre should use its shared definition")
+	caster.cancel_charge()
+
+func _test_charge_validation() -> void:
+	enemy.stats.max_hp = 1000
+	enemy.stats.current_hp = 1000
+	caster.stats.current_mp = 50
+	caster.stats.learned_skill_ids.erase(&"1_red_mage_spell_pyre")
+	caster.start_charge("magic:pyre", enemy, 2.0)
+	caster._handle_charging(2.0)
+	_check(caster.state == PlayerCharacter.State.IDLE and caster.stats.current_mp == 50 and enemy.stats.current_hp == 1000, "An unlearned spell must not execute even when directly requested")
+	caster.stats.learned_skill_ids.append(&"1_red_mage_spell_pyre")
+	caster.start_charge("magic:fire", enemy, 2.5)
+	caster._handle_charging(2.5)
+	_check(caster.state == PlayerCharacter.State.IDLE and caster.stats.current_mp == 50, "The removed Fire prototype must not bypass Pyre's unlock")
+	caster.start_charge("magic:pyre", enemy, 2.0)
+	caster.velocity.x = 3.0
+	enemy.stats.current_hp = 0
+	enemy.state = Enemy.State.DEAD
+	caster._handle_charging(2.0)
+	_check(caster.state == PlayerCharacter.State.IDLE and caster.stats.current_mp == 50, "A target defeated while charging must cancel without spending MP")
+	_check(is_zero_approx(caster.velocity.x), "Cancelling a spell should stop automatic approach movement")
+	enemy.state = Enemy.State.IDLE
+	enemy.stats.current_hp = 1000
+	enemy.position = Vector3(20, 0, 0)
+	caster.start_charge("magic:pyre", enemy, 2.0)
+	caster._handle_charging(2.5)
+	_check(caster.state == PlayerCharacter.State.CHARGING and caster.velocity.x > 0 and caster.stats.current_mp == 50, "An out-of-range charge should approach and wait")
+	enemy.position = Vector3(3, 0, 0)
+	caster._handle_charging(0.0)
+	_check(caster.state == PlayerCharacter.State.ACTING and caster.stats.current_mp == 45 and enemy.stats.current_hp < 1000, "A completed charge should resolve when the target enters range")
+	caster.start_charge("magic:pyre", enemy, 2.0)
+	caster.stats.current_mp = 5
+	caster._handle_charging(2.0)
+	_check(caster.state == PlayerCharacter.State.IDLE and caster.stats.current_mp == 5, "Losing MP while charging must cancel without spending")
+
+func _test_damage_scaling() -> void:
+	var bonus_nodes := 0
+	for node in SkillGrid.job_nodes(&"red_mage", 1):
+		if node["effect"] == SkillGrid.Effect.MAGIC_STRENGTH and bonus_nodes < 2:
+			caster.stats.learned_skill_ids.append(node["id"])
+			bonus_nodes += 1
+	caster.stats.strength = 25
+	caster.stats.current_mp = 50
+	enemy.stats.current_hp = 1000
+	enemy.stats.defense = 9
+	caster.charge_target = enemy
+	seed(12345)
+	var variance := randf_range(0.9, 1.1)
+	var power := (2.0 * 25.0 * 1.04 + 1.5 * caster.stats.level) * variance
+	var expected := maxi(1, int(floor(maxf(1.0, power - 4.5))))
+	seed(12345)
+	caster._execute_spell(SpellBook.definition(&"pyre"))
+	_check(1000 - enemy.stats.current_hp == expected, "Pyre should use the documented school bonus, variance, and half-defense calculation")
+
+func _test_area_and_healing_resolution() -> void:
+	var nearby := game._create_enemy(1)
+	var far := game._create_enemy(2)
+	var slime := game._create_enemy(3)
+	_check(far.affinities.get(&"fire") == CombatDamage.Affinity.WEAK and far.affinities.get(&"ice") == CombatDamage.Affinity.RESISTANT, "Skeletons should have their documented affinities")
+	_check(slime.affinities.get(&"water") == CombatDamage.Affinity.ABSORB and slime.affinities.get(&"lightning") == CombatDamage.Affinity.WEAK, "Slimes should have their documented affinities")
+	slime.free()
+	for other in [nearby, far]:
+		game.add_child(other)
+		other.add_to_group("enemies")
+		game.enemies.append(other)
+		other.set_physics_process(false)
+		other.stats.max_hp = 1000
+		other.stats.current_hp = 1000
+	nearby.position = Vector3(7, 0, 0)
+	far.position = Vector3(9, 0, 0)
+	enemy.stats.current_hp = 1000
+	caster.charge_target = enemy
+	caster.stats.current_mp = 50
+	var area := SpellBook.definition(&"pyre")
+	area["target"] = &"all_enemies"
+	caster._execute_spell(area)
+	_check(enemy.stats.current_hp < 1000 and nearby.stats.current_hp < 1000 and far.stats.current_hp == 1000, "Area damage should use the selected enemy as the five-unit center")
+	_check(caster.stats.current_mp == 45, "Area spells should spend and refund MP only once")
+	enemy.stats.current_hp = 1
+	nearby.stats.current_hp = 1
+	enemy.stats.level = 1
+	nearby.stats.level = 1
+	caster.stats.experience = 0
+	caster.stats.current_mp = 50
+	caster._execute_spell(area)
+	_check(caster.stats.experience == 20 and caster.stats.current_mp == 45, "An area killing blow should award experience for each enemy and refund only once")
+	var ally := game.party[1]
+	ally.stats.current_hp = ally.stats.max_hp - 10
+	var ally_spell := {"target": &"ally", "effect": &"heal"}
+	_check(SpellBook.valid_target(ally_spell, ally, true) and not SpellBook.valid_target(ally_spell, enemy), "Healing should target injured living allies, not enemies")
+	var revive_spell := {"target": &"ko_ally", "effect": &"revive"}
+	_check(not SpellBook.valid_target(revive_spell, ally), "Revival should reject living allies")
+	caster.charge_target = ally
+	caster.stats.current_mp = 50
+	var healing := {"id": &"test_heal", "effect": &"heal", "mp_cost": 6, "heal_fraction": 0.25}
+	caster._execute_spell(healing)
+	_check(ally.stats.current_hp == ally.stats.max_hp and caster.stats.current_mp == 45, "Effective healing should cap HP and refund once")
+	_check(not SpellBook.valid_target(ally_spell, ally, true), "Tactics should not heal an uninjured ally")
+	caster._execute_spell(healing)
+	_check(caster.stats.current_mp == 39, "Overhealing should not refund MP")

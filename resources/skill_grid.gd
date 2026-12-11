@@ -36,6 +36,12 @@ const SPELLS: Dictionary = {
 	],
 }
 
+const OUTER_EDGE_SPELLS: Dictionary = {
+	&"green_mage": [&"terara", &"terrom", &"aquara", &"aquom", &"curom"],
+	&"blue_mage": [&"galara", &"galom", &"frostara", &"frostom"],
+	&"red_mage": [&"boltara", &"boltom", &"pyrara", &"pyrom", &"astrara", &"astrom"],
+}
+
 const CORE_NODES: Array[Dictionary] = [
 	{"id": &"hp_1", "position": Vector2i(1, 0), "effect": Effect.MAX_HP, "amount": 10, "cost": 2},
 	{"id": &"mp_1", "position": Vector2i(1, -1), "effect": Effect.MAX_MP, "amount": 5, "cost": 2},
@@ -120,6 +126,8 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 		_append_nodes(content, "mp", Effect.MAX_MP, 5, 1)
 		_append_nodes(content, "lck", Effect.LUCK, 2, 1)
 		_append_nodes(content, "weapon", Effect.WEAPON_POWER, 2, 15)
+	if OUTER_EDGE_SPELLS.has(job_id):
+		_move_outer_edge_spells(content, job_id, positions)
 	_append_nodes(content, "slot", Effect.INFUSION_SLOT, 1, 3, 3)
 
 	var nodes: Array[Dictionary] = []
@@ -132,6 +140,30 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 		nodes.append(node)
 	_job_node_cache[cache_key] = nodes
 	return nodes.duplicate(true)
+
+static func _move_outer_edge_spells(content: Array[Dictionary], job_id: StringName, positions: Array[Vector2i]) -> void:
+	var outer_magic_indices: Array[int] = []
+	for index in range(content.size()):
+		var position := positions[index]
+		var ring := maxi(maxi(absi(position.x), absi(position.y)), absi(position.x + position.y))
+		if ring == 5 and content[index]["effect"] == Effect.MAGIC_STRENGTH:
+			outer_magic_indices.append(index)
+
+	var outer_index := 0
+	for spell_id in OUTER_EDGE_SPELLS[job_id]:
+		var spell_index := -1
+		for index in range(content.size()):
+			if content[index].get("spell_id") == spell_id:
+				spell_index = index
+				break
+		if spell_index == -1 or outer_index >= outer_magic_indices.size():
+			push_error("Could not place outer-edge spell %s for %s" % [spell_id, job_id])
+			return
+		var magic_index := outer_magic_indices[outer_index]
+		var spell_node := content[spell_index]
+		content[spell_index] = content[magic_index]
+		content[magic_index] = spell_node
+		outer_index += 1
 
 static func _append_nodes(nodes: Array[Dictionary], key: String, effect: Effect, amount: int, count: int, cost: int = 2) -> void:
 	for index in range(count):

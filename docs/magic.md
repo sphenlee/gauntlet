@@ -18,8 +18,22 @@ Characters start without spells, including the character named Mage. Job spells
 are learned through the skill grid; Pyre is learned through the Red Mage grid.
 Higher-level spell nodes have no separate prerequisite requiring earlier spell
 levels; the normal grid-adjacency and SP rules apply.
+Pyre is currently playable; the other spell families, healing and status
+effects are planned for later phases. Select Magic, then a school and a learned
+spell. An unlearned or unaffordable spell cannot be cast.
+Manual spell selection requires a target in range; tactics can approach an
+out-of-range target while charging. A spell is cancelled without spending MP if
+its selected target becomes invalid or the caster no longer has enough MP.
 Magic damage uses STR. Magic-strength bonuses from a job apply only to spells
 of that job's school; they do not increase STR for unrelated actions.
+
+Living characters gradually restore MP during and outside combat. A spell that
+actually damages an enemy or restores an ally's HP also refunds MP once per cast,
+not per target. Spells that do no damage or effective healing, status-only
+spells, weapon attacks and items do not receive this refund. MP restoration
+never exceeds maximum MP and pauses while the game is paused or the character
+is KO. Rates are provisional; see [playtesting defaults](./playtesting-defaults.md).
+
 Reapplying Shell, Darkness or Sleep refreshes its duration to 30 seconds; their
 effects do not stack. Status timers pause while the game is paused.
 Beneficial status effects are removed when a character is KO'd and are not

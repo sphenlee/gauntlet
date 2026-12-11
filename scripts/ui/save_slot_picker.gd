@@ -40,16 +40,16 @@ func refresh() -> void:
 			description = "Invalid or unreadable - select for details"
 		lines.append("%s %02d. %s" % [">" if slot == selected else " ", slot, description])
 	listing.text = "\n".join(lines)
-	message.text = "Up/down: select   Enter/A: load or start   Esc: quit\nSaves: %s" % ProjectSettings.globalize_path(saves.directory)
+	message.text = "D-pad / arrows: select   Enter/X: load or start   Esc: quit\nSaves: %s" % ProjectSettings.globalize_path(saves.directory)
 
 func show_error(text: String) -> void:
-	message.text = text + "\nCorrect the file and press Enter/A to retry."
+	message.text = text + "\nCorrect the file and press Enter/X to retry."
 
 func handle_input(event: InputEvent) -> bool:
-	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+	if event.is_action_pressed("menu_up"):
 		selected = (selected - 2 + CheckpointSave.SLOT_COUNT) % CheckpointSave.SLOT_COUNT + 1
 		refresh()
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+	elif event.is_action_pressed("menu_down"):
 		selected = selected % CheckpointSave.SLOT_COUNT + 1
 		refresh()
 	elif event.is_action_pressed("action_confirm"):

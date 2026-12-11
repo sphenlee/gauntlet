@@ -15,8 +15,8 @@ static func evaluate(character: PlayerCharacter, tactics: Array[Tactic], party: 
 
 		# Check implicit conditions on each candidate, pick first valid
 		for target in candidates:
-			if _check_action_implicit(tactic.action, target, items, character):
-				return _build_action(tactic.action, target)
+			if _check_action_implicit(tactic.action, target, items, character, tactic.spell_id):
+				return _build_action(tactic.action, target, tactic.spell_id)
 
 	return {}
 
@@ -61,7 +61,7 @@ static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party
 
 	return candidates
 
-static func _check_action_implicit(action: Tactic.Action, target: Node3D, items: Dictionary, character: PlayerCharacter) -> bool:
+static func _check_action_implicit(action: Tactic.Action, target: Node3D, items: Dictionary, character: PlayerCharacter, spell_id: StringName = &"") -> bool:
 	match action:
 		Tactic.Action.ATTACK:
 			# Can only attack enemies
@@ -93,20 +93,12 @@ static func _check_action_implicit(action: Tactic.Action, target: Node3D, items:
 				return false
 			return true
 
-		Tactic.Action.SPELL_FIRE:
-			# Must have enough MP
-			if character.stats.current_mp < 10:
-				return false
-			# Can only target alive enemies
-			if not target is Enemy:
-				return false
-			if target.state == Enemy.State.DEAD:
-				return false
-			return true
+		Tactic.Action.SPELL:
+			return _check_spell(spell_id, target, character)
 
 	return false
 
-static func _build_action(action: Tactic.Action, target: Node3D) -> Dictionary:
+static func _build_action(action: Tactic.Action, target: Node3D, spell_id: StringName = &"") -> Dictionary:
 	match action:
 		Tactic.Action.ATTACK:
 			return {"action": "attack", "target": target, "charge_time": 2.0}
@@ -116,9 +108,19 @@ static func _build_action(action: Tactic.Action, target: Node3D) -> Dictionary:
 			return {"action": "item:hi_potion", "target": target, "charge_time": 1.0}
 		Tactic.Action.ITEM_REVIVE:
 			return {"action": "item:revive", "target": target, "charge_time": 1.0}
-		Tactic.Action.SPELL_FIRE:
-			return {"action": "magic:fire", "target": target, "charge_time": 2.5}
+		Tactic.Action.SPELL:
+			var spell := SpellBook.definition(spell_id)
+			return {"action": "magic:" + String(spell_id), "target": target, "charge_time": float(spell["charge_time"])}
 	return {}
+
+# Range is deliberately not checked: out-of-range casts charge or approach.
+static func _check_spell(spell_id: StringName, target: Node3D, character: PlayerCharacter) -> bool:
+	var spell := SpellBook.definition(spell_id)
+	if spell.is_empty() or not SpellBook.is_learned(character.stats, spell_id):
+		return false
+	if character.stats.current_mp < int(spell["mp_cost"]):
+		return false
+	return SpellBook.valid_target(spell, target, true)
 
 static func _alive_enemies(enemies: Array[Enemy]) -> Array[Enemy]:
 	var alive: Array[Enemy] = []

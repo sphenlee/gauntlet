@@ -22,8 +22,9 @@ const ACTIONS := {
 	"item_potion": Tactic.Action.ITEM_POTION,
 	"item_hi_potion": Tactic.Action.ITEM_HI_POTION,
 	"item_revive": Tactic.Action.ITEM_REVIVE,
-	"spell_fire": Tactic.Action.SPELL_FIRE,
 }
+const SPELL_PREFIX := "spell_"
+const LEGACY_ACTIONS := {"spell_fire": "spell_pyre"}
 const ITEM_BASE := {"potion": 3, "hi_potion": 1, "revive": 1}
 const MAX_NUMBER := 1000000
 
@@ -98,7 +99,7 @@ func capture(arena_level: int, leader_index: int, party: Array[PlayerCharacter],
 			tactics.append({
 				"enabled": tactic.enabled,
 				"condition": CONDITIONS.find_key(tactic.condition),
-				"action": ACTIONS.find_key(tactic.action),
+				"action": _action_key(tactic),
 			})
 		var learned: Array[String] = []
 		for id in stats.learned_skill_ids:
@@ -107,6 +108,7 @@ func capture(arena_level: int, leader_index: int, party: Array[PlayerCharacter],
 			"id": CHARACTER_IDS[index], "level": stats.level, "experience": stats.experience,
 			"skill_points": stats.skill_points, "base_stats": base, "growth": growth,
 			"current_hp": stats.current_hp, "current_mp": stats.current_mp,
+			"mp_regen_progress": member.mp_regen_progress if stats.current_mp < stats.max_mp else 0.0,
 			"primary_job": String(stats.primary_job), "secondary_job": String(stats.secondary_job),
 			"learned_nodes": learned, "tactics": tactics,
 		})
@@ -209,6 +211,9 @@ func _validate_character(entry: Variant, index: int) -> Dictionary:
 	stats.current_mp = int(entry["current_mp"])
 	if stats.current_hp > stats.max_hp or stats.current_mp > stats.max_mp:
 		return _error("%s current HP/MP exceeds the derived maximum" % path)
+	var regen_progress: Variant = entry.get("mp_regen_progress", 0.0)
+	if not (regen_progress is int or regen_progress is float) or not is_finite(float(regen_progress)) or regen_progress < 0.0 or regen_progress >= 1.0:
+		return _error("%s.mp_regen_progress must be a number from 0 inclusive to 1 exclusive" % path)
 	var rows: Variant = entry.get("tactics")
 	if not rows is Array or rows.size() < stats.tactic_slot_count() or rows.size() > 10:
 		return _error("%s.tactics must contain %d to 10 rows" % [path, stats.tactic_slot_count()])
@@ -219,14 +224,22 @@ func _validate_character(entry: Variant, index: int) -> Dictionary:
 			return _error("%s.tactics[%d] must have an enabled boolean" % [path, row_index])
 		var condition: Variant = row.get("condition")
 		var action: Variant = row.get("action")
-		if not condition is String or not action is String or not CONDITIONS.has(condition) or not ACTIONS.has(action):
+		if action is String:
+			action = LEGACY_ACTIONS.get(action, action)
+		var spell_id := StringName(String(action).trim_prefix(SPELL_PREFIX)) if action is String and action.begins_with(SPELL_PREFIX) else &""
+		var known_action: bool = action is String and (ACTIONS.has(action) or (spell_id != &"" and not SpellBook.definition(spell_id).is_empty()))
+		if not condition is String or not CONDITIONS.has(condition) or not known_action:
 			return _error("%s.tactics[%d] has an unknown condition or action" % [path, row_index])
 		var tactic := Tactic.new()
 		tactic.enabled = row["enabled"]
 		tactic.condition = CONDITIONS[condition]
-		tactic.action = ACTIONS[action]
+		if spell_id != &"":
+			tactic.action = Tactic.Action.SPELL
+			tactic.spell_id = spell_id
+		else:
+			tactic.action = ACTIONS[action]
 		tactics.append(tactic)
-	return {"ok": true, "stats": stats, "tactics": tactics}
+	return {"ok": true, "stats": stats, "tactics": tactics, "mp_regen_progress": float(regen_progress)}
 
 static func _integer_in(value: Variant, minimum: int, maximum: int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value)) and value >= minimum and value <= maximum
@@ -243,3 +256,8 @@ static func _stat_field(effect: int) -> String:
 
 static func _error(message: String) -> Dictionary:
 	return {"ok": false, "empty": false, "error": message}
+
+static func _action_key(tactic: Tactic) -> String:
+	if tactic.is_spell():
+		return SPELL_PREFIX + String(tactic.spell_id)
+	return ACTIONS.find_key(tactic.action)

@@ -83,9 +83,10 @@ The game should use a gamepad for input (with keyboard for backup).
 | Action | Gamepad | Keyboard |
 |--------|---------|----------|
 | Move party leader | Left stick | WASD |
-| Camera orbit | Right stick | IJKL |
-| Confirm (A) | Cross | Enter |
-| Cancel (B) | Circle | Backspace |
+| Camera orbit | Right stick | HJKL (H left, J down, K up, L right) |
+| Menu navigation | D-pad | Arrow keys |
+| Confirm | Cross (X) | Enter |
+| Back | Circle | Backspace |
 | Enemy select next/prev | D-pad left/right | Left/right arrows |
 | Leader switch next/prev | D-pad up/down | Up/down arrows |
 | Open main menu | Triangle | M |
@@ -94,7 +95,7 @@ The game should use a gamepad for input (with keyboard for backup).
 
 The camera follows the party leader with smooth exponential interpolation and a raised pivot
 point to avoid floor clipping. When the player moves, the camera drags behind the movement
-direction. The right stick (or IJKL) can manually orbit the camera; it auto-recentres when
+direction. The right stick (or HJKL) can manually orbit the camera; it auto-recentres when
 the player moves.
 
 Pressing left/right enters enemy selection mode. Each press moves to the next enemy in
@@ -250,7 +251,7 @@ None for now
 
 Main Menu
 ---------
-The main menu, opened by "X"/Triangle (playstation), or "M" on the keyboard.
+The main menu, opened by Triangle on a PlayStation controller or M on the keyboard.
 It shows the characters with their stats on the right, and the menu entries 
 on the left.
 
@@ -282,7 +283,7 @@ When selected, it opens the tactics editor.
 
 The editor shows the list of tactics as a grid, for now with 5 rows; all initially are
 empty. A cursor points to one of the cells of this grid and can be moved with the d-pad
-(or keyboard equivalent). A/Cross will select the current cell and perform an action.
+(or arrow keys). X/Cross will select the current cell and perform an action.
 
 Each row has 3 columns:
  1. an on/off toggle - selecting will toggle this row (off rows are skipped when selecting
@@ -290,7 +291,7 @@ Each row has 3 columns:
  2. the condition - selecting this will open a submenu to choose a condition
  3. the action - selecting will open a submenu to choose an action
 
-B/Circle returns to the main menu.
+Circle returns to the main menu.
 
 The tactics menu also shows the current character being edited, and the shoulder buttons
 (L1/R1 on playstation, and Q/E on keyboard) can be used to switch between characters.
@@ -337,10 +338,8 @@ Remaining TODOs
 
 Combat & Actions
 ----------------
-* Magic system — red/green/blue/arcane spell schools (Fire implemented as MVP:
-  Mage only, 10 MP cost, 2.5s charge, ranged, 2x STR + 1.5x level damage,
-  fire projectile visual, red targeting arc)
-* More spells for each school
+* Expand the magic system beyond learned Red Mage Pyre to the remaining
+  red/green/blue/arcane spell schools.
 * Status effects — buffs, debuffs, icons in character info area
 * Character stats screen in main menu (stats on right side)
 

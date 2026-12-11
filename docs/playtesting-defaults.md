@@ -88,6 +88,19 @@ animations together rather than treating range as just a UI label.
 
 ## Magic
 
+### MP restoration
+
+- Regenerate 0.5 MP per second while alive, including outside combat.
+- Refund 1 MP once after a spell deals actual damage to an enemy or restores
+  an ally's HP. Multiple targets do not increase the refund. No refund is
+  granted for immunity, absorption, overhealing, status-only spells, weapon
+  attacks, or items.
+- Both effects are capped at maximum MP. Regeneration pauses during game pause
+  and while KO; partial progress is not accumulated at maximum MP.
+
+Pyre refunds MP when it damages an enemy. Future healing and area spells will
+use the same rule.
+
 ### Offensive families
 
 Use this table for each four-level elemental or Astra family. A spell's node

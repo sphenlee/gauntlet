@@ -12,6 +12,7 @@ var cursor_row: int = 0
 var cursor_col: Column = Column.TOGGLE
 var editor_state: EditorState = EditorState.GRID
 var picker_index: int = 0
+var action_picker_choices: Array[Dictionary] = []
 
 var grid_container: VBoxContainer
 var header_label: Label
@@ -154,7 +155,7 @@ func _build_grid() -> void:
 		act_label.add_theme_font_size_override("font_size", 20)
 		act_label.custom_minimum_size = Vector2(240, 0)
 		if tactic:
-			act_label.text = Tactic.action_name(tactic.action)
+			act_label.text = _action_text(tactic, party[character_index].stats)
 		else:
 			act_label.text = "-"
 		inner.add_child(act_label)
@@ -231,11 +232,11 @@ func handle_input(event: InputEvent) -> bool:
 
 func _handle_grid_input(event: InputEvent) -> bool:
 	var row_count := party[character_index].stats.tactic_slot_count()
-	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+	if event.is_action_pressed("menu_up"):
 		cursor_row = (cursor_row - 1 + row_count) % row_count
 		_update_cursor()
 		return true
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+	elif event.is_action_pressed("menu_down"):
 		cursor_row = (cursor_row + 1) % row_count
 		_update_cursor()
 		return true
@@ -247,11 +248,11 @@ func _handle_grid_input(event: InputEvent) -> bool:
 		character_index = (character_index + 1) % party.size()
 		_refresh_display()
 		return true
-	elif event.is_action_pressed("enemy_select_prev"):
+	elif event.is_action_pressed("menu_left"):
 		cursor_col = (cursor_col - 1 + 3) % 3 as Column
 		_update_cursor()
 		return true
-	elif event.is_action_pressed("enemy_select_next"):
+	elif event.is_action_pressed("menu_right"):
 		cursor_col = (cursor_col + 1) % 3 as Column
 		_update_cursor()
 		return true
@@ -271,8 +272,9 @@ func _handle_grid_input(event: InputEvent) -> bool:
 				Column.ACTION:
 					editor_state = EditorState.ACTION_PICKER
 					var options: Array = []
-					for act in Tactic.all_actions():
-						options.append(Tactic.action_name(act))
+					action_picker_choices = Tactic.action_choices(party[character_index].stats)
+					for choice in action_picker_choices:
+						options.append(_choice_text(choice["action"], choice["spell_id"], party[character_index].stats))
 					_open_picker("Select Action", options)
 		return true
 	elif event.is_action_pressed("action_cancel"):
@@ -282,11 +284,11 @@ func _handle_grid_input(event: InputEvent) -> bool:
 
 func _handle_condition_picker_input(event: InputEvent) -> bool:
 	var conditions = Tactic.all_conditions()
-	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+	if event.is_action_pressed("menu_up"):
 		picker_index = (picker_index - 1 + conditions.size()) % conditions.size()
 		_update_picker_cursor()
 		return true
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+	elif event.is_action_pressed("menu_down"):
 		picker_index = (picker_index + 1) % conditions.size()
 		_update_picker_cursor()
 		return true
@@ -305,22 +307,32 @@ func _handle_condition_picker_input(event: InputEvent) -> bool:
 	return false
 
 func _handle_action_picker_input(event: InputEvent) -> bool:
-	var actions = Tactic.all_actions()
-	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+	var actions := action_picker_choices
+	if event.is_action_pressed("menu_up"):
 		picker_index = (picker_index - 1 + actions.size()) % actions.size()
 		_update_picker_cursor()
 		return true
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+	elif event.is_action_pressed("menu_down"):
 		picker_index = (picker_index + 1) % actions.size()
 		_update_picker_cursor()
 		return true
 	elif event.is_action_pressed("action_confirm"):
 		var tactics = party[character_index].tactics
 		if cursor_row < tactics.size():
-			tactics[cursor_row].action = actions[picker_index]
+			tactics[cursor_row].action = actions[picker_index]["action"]
+			tactics[cursor_row].spell_id = actions[picker_index]["spell_id"]
 		_close_picker()
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		_close_picker()
 		return true
 	return false
+
+func _action_text(tactic: Tactic, stats: CharacterStats) -> String:
+	return _choice_text(tactic.action, tactic.spell_id, stats)
+
+func _choice_text(act: Tactic.Action, spell: StringName, stats: CharacterStats) -> String:
+	var text := Tactic.choice_name(act, spell)
+	if act == Tactic.Action.SPELL and not (not SpellBook.definition(spell).is_empty() and SpellBook.is_learned(stats, spell)):
+		text += " (unavailable)"
+	return text

@@ -69,11 +69,11 @@ func handle_input(event: InputEvent) -> bool:
 	if not is_open:
 		return false
 
-	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_prev"):
+	if event.is_action_pressed("menu_up"):
 		selected_index = (selected_index - 1 + entries.size()) % entries.size()
 		_update_selection()
 		return true
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_next"):
+	elif event.is_action_pressed("menu_down"):
 		selected_index = (selected_index + 1) % entries.size()
 		_update_selection()
 		return true

@@ -12,6 +12,9 @@ signal spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D)
 
 enum State { IDLE, CHARGING, ACTING, DEAD }
 
+const MP_REGEN_PER_SECOND := 0.5
+const MP_PER_SUCCESSFUL_SPELL := 1
+
 @export var stats: CharacterStats
 @export var move_speed: float = 6.0
 @export var is_leader: bool = false
@@ -26,7 +29,7 @@ var acting_duration: float = 0.5
 var last_attack_target: Node3D = null
 var last_charge_duration: float = 1.5
 var death_position: Vector3 = Vector3.ZERO
-var can_use_magic: bool = false
+var mp_regen_progress: float = 0.0
 
 # Formation offset for followers
 var formation_offset: Vector3 = Vector3.ZERO
@@ -59,6 +62,8 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 
+	_regenerate_mp(delta)
+
 	# Gravity
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -73,6 +78,19 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_update_hp_bar()
+
+func _regenerate_mp(delta: float) -> void:
+	if stats.current_mp >= stats.max_mp:
+		mp_regen_progress = 0.0
+		return
+	mp_regen_progress += delta * MP_REGEN_PER_SECOND
+	# Allow for floating-point rounding when accumulated ticks reach a whole MP.
+	var restored := int(mp_regen_progress + 0.000000001)
+	if restored > 0:
+		stats.current_mp = mini(stats.max_mp, stats.current_mp + restored)
+		mp_regen_progress = maxf(0.0, mp_regen_progress - restored)
+		if stats.current_mp == stats.max_mp:
+			mp_regen_progress = 0.0
 
 func _update_hp_bar() -> void:
 	if hp_bar and stats:
@@ -92,16 +110,19 @@ func _handle_idle(_delta: float) -> void:
 		#velocity.z = move_toward(velocity.z, 0, move_speed)
 
 func _handle_charging(delta: float) -> void:
+	var is_magic := charge_action.begins_with("magic:")
+	var spell := SpellBook.definition(StringName(charge_action.trim_prefix("magic:"))) if is_magic else {}
+	if is_magic and (spell.is_empty() or not SpellBook.is_learned(stats, spell["id"]) or stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, charge_target)):
+		cancel_charge()
+		return
 	charge_time += delta
 	charge_changed.emit(self)
 
-	# Magic is ranged — don't move toward target
-	var is_magic = charge_action.begins_with("magic:")
-
-	# Move toward target if out of range (melee only)
-	if not is_magic and charge_target and is_instance_valid(charge_target):
+	# Approach the selected target while charging.
+	if charge_target and is_instance_valid(charge_target):
 		var dist = global_position.distance_to(charge_target.global_position)
-		if dist > stats.weapon_range:
+		var action_range: float = spell["range"] if is_magic else stats.weapon_range
+		if dist > action_range:
 			var dir = (charge_target.global_position - global_position).normalized()
 			dir.y = 0
 			velocity.x = dir.x * move_speed * 0.5
@@ -113,7 +134,7 @@ func _handle_charging(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0, move_speed)
 		velocity.z = move_toward(velocity.z, 0, move_speed)
 
-	if charge_time >= charge_duration:
+	if charge_time >= charge_duration and (not is_magic or global_position.distance_to(charge_target.global_position) <= spell["range"]):
 		_execute_action()
 
 func _handle_acting(delta: float) -> void:
@@ -153,6 +174,9 @@ func start_charge(action: String, target: Node3D, duration: float) -> void:
 
 func cancel_charge() -> void:
 	if state == State.CHARGING:
+		if charge_action.begins_with("magic:"):
+			velocity.x = 0.0
+			velocity.z = 0.0
 		state = State.IDLE
 		charge_action = ""
 		charge_target = null
@@ -161,6 +185,11 @@ func cancel_charge() -> void:
 		charge_changed.emit(self)
 
 func _execute_action() -> void:
+	if charge_action.begins_with("magic:"):
+		var spell := SpellBook.definition(StringName(charge_action.trim_prefix("magic:")))
+		if spell.is_empty() or not SpellBook.is_learned(stats, spell["id"]) or stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, charge_target) or global_position.distance_to(charge_target.global_position) > spell["range"]:
+			cancel_charge()
+			return
 	state = State.ACTING
 	acting_timer = 0.0
 
@@ -169,23 +198,15 @@ func _execute_action() -> void:
 		last_charge_duration = charge_duration
 		var damage = _calculate_damage()
 		if charge_target.has_method("take_hit"):
-			charge_target.take_hit(damage)
-			# Award EXP for killing blow
-			if charge_target is Enemy and charge_target.state == Enemy.State.DEAD:
-				gain_exp(10 * charge_target.stats.level)
+			if charge_target is Enemy:
+				var enemy := charge_target as Enemy
+				var dealt: int = enemy.take_hit(damage)
+				if dealt > 0 and enemy.state == Enemy.State.DEAD:
+					gain_exp(10 * enemy.stats.level)
+			else:
+				charge_target.take_hit(damage)
 	elif charge_action.begins_with("magic:") and charge_target and is_instance_valid(charge_target):
-		var spell_id = charge_action.trim_prefix("magic:")
-		match spell_id:
-			"fire":
-				var mp_cost = 10
-				if stats.current_mp >= mp_cost:
-					stats.current_mp -= mp_cost
-					spell_cast.emit(self, spell_id, charge_target)
-					var damage = _calculate_magic_damage()
-					if charge_target.has_method("take_hit"):
-						charge_target.take_hit(damage)
-						if charge_target is Enemy and charge_target.state == Enemy.State.DEAD:
-							gain_exp(10 * charge_target.stats.level)
+		_execute_spell(SpellBook.definition(StringName(charge_action.trim_prefix("magic:"))))
 	elif charge_action.begins_with("item:") and charge_target and is_instance_valid(charge_target):
 		var item_id = charge_action.trim_prefix("item:")
 		match item_id:
@@ -216,11 +237,47 @@ func _calculate_damage() -> int:
 	var variance = randf_range(0.85, 1.15)
 	return maxi(1, int(base_damage * variance))
 
-func _calculate_magic_damage() -> int:
-	# Fire: 2x STR + 1.5x level, ignores some defense
-	var base_damage = stats.strength * 2 + int(stats.level * 1.5)
-	var variance = randf_range(0.9, 1.2)
-	return maxi(1, int(base_damage * variance))
+func _execute_spell(spell: Dictionary) -> void:
+	if spell["effect"] not in [&"damage", &"heal", &"revive"]:
+		push_error("Unsupported spell effect: %s" % spell["effect"])
+		return
+	stats.current_mp -= spell["mp_cost"]
+	spell_cast.emit(self, String(spell["id"]), charge_target)
+	var effective := false
+	if spell["effect"] == &"damage":
+		var targets: Array[Enemy] = []
+		if spell["target"] == &"all_enemies":
+			for candidate in get_tree().get_nodes_in_group("enemies"):
+				if candidate is Enemy and SpellBook.valid_target(spell, candidate) and candidate.global_position.distance_to(charge_target.global_position) <= 5.0:
+					targets.append(candidate)
+		else:
+			targets.append(charge_target as Enemy)
+		var effective_str := stats.strength * (1.0 + stats.magic_strength_bonus(spell["school"]) / 100.0)
+		var power: float = (2.0 * effective_str + 1.5 * stats.level) * spell["power"]
+		var elements: Array[StringName] = []
+		if spell["element"] != &"":
+			elements.append(spell["element"])
+		for enemy in targets:
+			var damage: int = enemy.take_spell_hit(power * randf_range(0.9, 1.1), elements)
+			if damage > 0:
+				effective = true
+				if enemy.state == Enemy.State.DEAD:
+					gain_exp(10 * enemy.stats.level)
+	elif spell["effect"] == &"heal":
+		var target := charge_target as PlayerCharacter
+		var before := target.stats.current_hp
+		target.stats.heal(maxi(1, int(target.stats.max_hp * spell["heal_fraction"])))
+		var healed := target.stats.current_hp - before
+		if healed > 0:
+			effective = true
+			target.hp_changed.emit(target)
+			target.healed.emit(target, healed)
+	elif spell["effect"] == &"revive":
+		var target := charge_target as PlayerCharacter
+		target.revive(spell["heal_fraction"])
+		effective = target.stats.current_hp > 0
+	if effective:
+		stats.current_mp = mini(stats.max_mp, stats.current_mp + MP_PER_SUCCESSFUL_SPELL)
 
 func take_hit(damage: int) -> void:
 	if state == State.DEAD:
@@ -246,12 +303,13 @@ func gain_exp(amount: int) -> void:
 	if state == State.DEAD:
 		return
 	if stats.gain_exp(amount):
+		mp_regen_progress = 0.0
 		levelled_up.emit(self)
 
 func revive(heal_pct: float) -> void:
 	if state != State.DEAD:
 		return
-	stats.current_hp = int(stats.max_hp * heal_pct)
+	stats.current_hp = maxi(1, int(stats.max_hp * heal_pct))
 	state = State.IDLE
 	# Restore at death position
 	global_position = death_position

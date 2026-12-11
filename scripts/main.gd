@@ -26,6 +26,7 @@ var tactics_editor: TacticsEditor
 var skill_grid: SkillGridScreen
 var save_picker: SaveSlotPicker
 var save_notice: Label
+var spell_notice: Label
 var saves := CheckpointSave.new()
 var active_save_slot := 0
 var show_startup_picker := true
@@ -138,7 +139,6 @@ func _create_player_character(char_name: String, color: Color) -> PlayerCharacte
 			stats.growth_def = 1
 			stats.growth_agl = 3
 			stats.growth_lck = 2
-			character.can_use_magic = true
 
 	character.stats = stats
 
@@ -226,6 +226,7 @@ func _build_ui() -> void:
 	command_menu.action_selected.connect(_on_action_selected)
 	command_menu.item_selected.connect(_on_item_selected)
 	command_menu.magic_selected.connect(_on_magic_selected)
+	command_menu.school_selected.connect(_on_magic_school_selected)
 	command_menu.menu_cancelled.connect(_on_menu_cancelled)
 	canvas.add_child(command_menu)
 	command_menu.setup()
@@ -349,6 +350,15 @@ func _build_ui() -> void:
 	save_notice.add_theme_color_override("font_color", Color.ORANGE_RED)
 	canvas.add_child(save_notice)
 
+	spell_notice = Label.new()
+	spell_notice.anchor_left = 0.2
+	spell_notice.anchor_right = 0.8
+	spell_notice.anchor_top = 0.12
+	spell_notice.anchor_bottom = 0.18
+	spell_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spell_notice.add_theme_color_override("font_color", Color.ORANGE_RED)
+	canvas.add_child(spell_notice)
+
 	save_picker = SaveSlotPicker.new()
 	save_picker.anchor_left = 0.15
 	save_picker.anchor_top = 0.05
@@ -381,6 +391,7 @@ func _spawn_enemies() -> void:
 	# Clear existing enemies
 	for enemy in enemies:
 		if is_instance_valid(enemy):
+			enemy.remove_from_group("enemies")
 			enemy.queue_free()
 	enemies.clear()
 
@@ -388,6 +399,7 @@ func _spawn_enemies() -> void:
 
 	for i in range(enemy_count):
 		var enemy = _create_enemy(i)
+		enemy.add_to_group("enemies")
 		enemy.process_mode = Node.PROCESS_MODE_PAUSABLE
 		# Spread enemies around the arena
 		var angle = (TAU / enemy_count) * i + PI  # Start from north
@@ -397,6 +409,7 @@ func _spawn_enemies() -> void:
 		enemy.died.connect(_on_enemy_died)
 		enemy.charge_started.connect(_on_enemy_charge_started)
 		enemy.damage_taken.connect(_on_enemy_damage_taken)
+		enemy.healed.connect(_on_enemy_healed)
 		enemies.append(enemy)
 		add_child(enemy)
 
@@ -417,6 +430,15 @@ func _create_enemy(index: int) -> Enemy:
 	stats.weapon_pow = 3 + current_level
 	stats.level = current_level
 	enemy.stats = stats
+	var affinities: Dictionary[StringName, int] = {}
+	match index % enemy_names.size():
+		2:
+			affinities[&"fire"] = CombatDamage.Affinity.WEAK
+			affinities[&"ice"] = CombatDamage.Affinity.RESISTANT
+		3:
+			affinities[&"lightning"] = CombatDamage.Affinity.WEAK
+			affinities[&"water"] = CombatDamage.Affinity.ABSORB
+	enemy.affinities = affinities
 
 	# Scale difficulty
 	enemy.move_speed = 3.0 + current_level * 0.3
@@ -535,6 +557,7 @@ func _restore_checkpoint(checkpoint: Dictionary) -> void:
 		var member := party[index]
 		member.stats = checkpoint["characters"][index]["stats"]
 		member.tactics = checkpoint["characters"][index]["tactics"]
+		member.mp_regen_progress = checkpoint["characters"][index]["mp_regen_progress"]
 		_reset_member_for_arena(member, index)
 		member.tactic_cooldown = 0.0
 	party[party_leader_index].is_leader = false
@@ -585,7 +608,7 @@ func _handle_normal_input(event: InputEvent) -> void:
 			leader.last_attack_target = null
 			# Set available actions based on leader capabilities
 			var available_actions: Array[String] = ["Attack", "Item"]
-			if leader.can_use_magic:
+			if not SpellBook.available_schools(leader.stats).is_empty():
 				available_actions.insert(1, "Magic")
 			command_menu.actions = available_actions
 			command_menu.open_menu()
@@ -609,6 +632,8 @@ func _handle_target_select_input(event: InputEvent) -> void:
 	var alive_enemies = _get_alive_enemies()
 	if alive_enemies.is_empty():
 		command_menu.close_menu()
+		pending_item_id = ""
+		spell_notice.text = ""
 		_set_game_state(GameState.NORMAL)
 		enemy_info.hide_panel()
 		return
@@ -621,10 +646,13 @@ func _handle_target_select_input(event: InputEvent) -> void:
 		_show_enemy_info(alive_enemies[selected_enemy_index])
 	elif event.is_action_pressed("action_confirm"):
 		var leader = party[party_leader_index]
+		selected_enemy_index = mini(selected_enemy_index, alive_enemies.size() - 1)
 		var target = alive_enemies[selected_enemy_index]
 		if pending_item_id.begins_with("magic:"):
-			# Magic spell — slower charge, no movement toward target
-			leader.start_charge(pending_item_id, target, 2.5)
+			var spell := SpellBook.definition(StringName(pending_item_id.trim_prefix("magic:")))
+			if not _manual_spell_target_valid(leader, spell, target):
+				return
+			leader.start_charge(pending_item_id, target, spell["charge_time"])
 			pending_item_id = ""
 		else:
 			# Normal attack
@@ -635,25 +663,50 @@ func _handle_target_select_input(event: InputEvent) -> void:
 		selection_cursor.visible = false
 	elif event.is_action_pressed("action_cancel"):
 		command_menu.close_menu()
+		pending_item_id = ""
+		spell_notice.text = ""
 		_set_game_state(GameState.NORMAL)
 		enemy_info.hide_panel()
 		selection_cursor.visible = false
 
 func _handle_party_target_select_input(event: InputEvent) -> void:
-	if event.is_action_pressed("move_up") or event.is_action_pressed("leader_switch_next"):
+	if event.is_action_pressed("menu_up"):
 		selected_party_index = (selected_party_index - 1 + party.size()) % party.size()
 		character_info.selected_index = selected_party_index
-	elif event.is_action_pressed("move_down") or event.is_action_pressed("leader_switch_prev"):
+	elif event.is_action_pressed("menu_down"):
 		selected_party_index = (selected_party_index + 1) % party.size()
 		character_info.selected_index = selected_party_index
 	elif event.is_action_pressed("action_confirm"):
-		_use_item_on_party_member(selected_party_index)
+		if pending_item_id.begins_with("magic:"):
+			var leader := party[party_leader_index]
+			var spell := SpellBook.definition(StringName(pending_item_id.trim_prefix("magic:")))
+			if _manual_spell_target_valid(leader, spell, party[selected_party_index]):
+				leader.start_charge(pending_item_id, party[selected_party_index], spell["charge_time"])
+				command_menu.close_menu()
+				_set_game_state(GameState.NORMAL)
+				selection_cursor.visible = false
+				character_info.selected_index = -1
+				pending_item_id = ""
+				spell_notice.text = ""
+		else:
+			_use_item_on_party_member(selected_party_index)
 	elif event.is_action_pressed("action_cancel"):
 		command_menu.close_menu()
 		_set_game_state(GameState.NORMAL)
 		selection_cursor.visible = false
 		character_info.selected_index = -1
 		pending_item_id = ""
+		spell_notice.text = ""
+
+func _manual_spell_target_valid(caster: PlayerCharacter, spell: Dictionary, target: Node3D) -> bool:
+	if spell.is_empty() or not SpellBook.is_learned(caster.stats, spell["id"]) or caster.stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, target):
+		spell_notice.text = "Spell or target is unavailable."
+		return false
+	if caster.global_position.distance_to(target.global_position) > spell["range"]:
+		spell_notice.text = "Target is out of spell range."
+		return false
+	spell_notice.text = ""
+	return true
 
 func _use_item_on_party_member(index: int) -> void:
 	if index < 0 or index >= party.size():
@@ -817,15 +870,25 @@ func _on_action_selected(action: String) -> void:
 		command_menu.open_submenu(item_list)
 	elif action == "magic":
 		var leader = party[party_leader_index]
-		var spell_list: Array[Dictionary] = []
-		spell_list.append({
-			"id": "fire",
-			"name": "Fire",
-			"mp_cost": 10,
-			"count": 1,
-			"disabled": leader.stats.current_mp < 10,
+		var schools: Array[Dictionary] = []
+		for school in SpellBook.available_schools(leader.stats):
+			schools.append({"id": String(school), "name": SkillGrid.job_definition(school)["name"], "kind": "school"})
+		command_menu.open_submenu(schools)
+
+func _on_magic_school_selected(school_id: String) -> void:
+	var leader := party[party_leader_index]
+	var spells: Array[Dictionary] = []
+	for spell in SpellBook.SPELLS:
+		if spell["school"] != StringName(school_id):
+			continue
+		var learned := SpellBook.is_learned(leader.stats, spell["id"])
+		var affordable: bool = leader.stats.current_mp >= spell["mp_cost"]
+		var suffix := " (unlearned)" if not learned else (" (not enough MP)" if not affordable else "")
+		spells.append({
+			"id": String(spell["id"]), "name": spell["name"] + suffix,
+			"mp_cost": spell["mp_cost"], "disabled": not learned or not affordable,
 		})
-		command_menu.open_submenu(spell_list)
+	command_menu.open_submenu(spells)
 
 func _on_item_selected(item_id: String) -> void:
 	pending_item_id = item_id
@@ -835,15 +898,25 @@ func _on_item_selected(item_id: String) -> void:
 	character_info.selected_index = selected_party_index
 
 func _on_magic_selected(spell_id: String) -> void:
+	var leader := party[party_leader_index]
+	var spell := SpellBook.definition(StringName(spell_id))
+	if spell.is_empty() or not SpellBook.is_learned(leader.stats, StringName(spell_id)) or leader.stats.current_mp < spell["mp_cost"]:
+		return
+	pending_item_id = "magic:" + spell_id
+	if spell["target"] in [&"ally", &"ko_ally"]:
+		command_menu.lock_selection()
+		_set_game_state(GameState.PARTY_TARGET_SELECT)
+		selected_party_index = 0
+		character_info.selected_index = selected_party_index
+		return
 	var alive_enemies = _get_alive_enemies()
 	if not alive_enemies.is_empty():
 		command_menu.lock_selection()
 		_set_game_state(GameState.TARGET_SELECT)
 		selected_enemy_index = 0
 		_show_enemy_info(alive_enemies[0])
-		# Store the pending spell so target confirm knows to cast magic
-		pending_item_id = "magic:" + spell_id
 	else:
+		pending_item_id = ""
 		command_menu.close_menu()
 		_set_game_state(GameState.NORMAL)
 
@@ -893,7 +966,7 @@ func _on_character_levelled_up(character: PlayerCharacter) -> void:
 	_spawn_floating_number("LEVEL UP! Lv" + str(character.stats.level), Color(1.0, 1.0, 0.3), character.global_position)
 
 func _on_spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D) -> void:
-	if spell_id == "fire" and is_instance_valid(target):
+	if spell_id == "pyre" and is_instance_valid(target):
 		var projectile = FireProjectile.new()
 		projectile.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(projectile)
@@ -901,6 +974,9 @@ func _on_spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D
 
 func _on_enemy_damage_taken(enemy: Enemy, amount: int) -> void:
 	_spawn_floating_number(str(amount), Color(0.3, 0.6, 1.0), enemy.global_position)
+
+func _on_enemy_healed(enemy: Enemy, amount: int) -> void:
+	_spawn_floating_number("+" + str(amount), Color(0.2, 1.0, 0.3), enemy.global_position)
 
 func _spawn_floating_number(text: String, color: Color, pos: Vector3) -> void:
 	var num = FloatingNumber.new()
@@ -1006,6 +1082,7 @@ func _finish_game_over() -> void:
 		if is_instance_valid(party[i]):
 			party[i].stats.current_hp = party[i].stats.max_hp
 			party[i].stats.current_mp = party[i].stats.max_mp
+			party[i].mp_regen_progress = 0.0
 			_reset_member_for_arena(party[i], i)
 	# Replenish items
 	_refresh_item_capacities()

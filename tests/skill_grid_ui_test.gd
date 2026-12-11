@@ -40,7 +40,7 @@ func _navigate_to(target: Vector2i) -> bool:
 	var start := screen.cursor_position
 	var queue: Array[Vector2i] = [start]
 	var paths: Dictionary = {start: []}
-	var directions: Array[StringName] = [&"move_up", &"move_down", &"move_left", &"move_right"]
+	var directions: Array[StringName] = [&"menu_up", &"menu_down", &"menu_left", &"menu_right"]
 	while not queue.is_empty():
 		var current: Vector2i = queue.pop_front()
 		if current == target:
@@ -68,7 +68,7 @@ func _learn(id: StringName) -> void:
 func _test_menu_and_navigation() -> void:
 	_press(&"open_main_menu")
 	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused, "Main menu should pause the game")
-	_press(&"leader_switch_next")
+	_press(&"menu_down")
 	_press(&"action_confirm")
 	_check(game.game_state == GameManager.GameState.SKILL_GRID and paused, "Skills should open while paused")
 	_check(game.skill_grid.visible and not game.main_menu.visible, "Skills should replace the main menu")
@@ -101,6 +101,16 @@ func _test_menu_and_navigation() -> void:
 		game.skill_grid.cursor_position = Vector2i.ZERO
 		_check(_navigate_to(node["position"]), "Grid node must be reachable with directional input: %s" % node["id"])
 	game.skill_grid.cursor_position = Vector2i.ZERO
+	var wasd := InputEventKey.new()
+	wasd.physical_keycode = KEY_D
+	wasd.pressed = true
+	game._input(wasd)
+	_check(game.skill_grid.cursor_position == Vector2i.ZERO, "WASD should not navigate the skill grid")
+	var left_stick := InputEventJoypadMotion.new()
+	left_stick.axis = JOY_AXIS_LEFT_X
+	left_stick.axis_value = 1.0
+	game._input(left_stick)
+	_check(game.skill_grid.cursor_position == Vector2i.ZERO, "Left stick should not navigate the skill grid")
 	var dpad := InputEventJoypadButton.new()
 	dpad.button_index = JOY_BUTTON_DPAD_RIGHT
 	dpad.pressed = true
@@ -133,8 +143,8 @@ func _test_purchases_and_inventory() -> void:
 	game.skill_grid.cursor_position = Vector2i.ZERO
 	_press(&"action_confirm")
 	_check(game.skill_grid.job_picker_slot == 1, "Portrait should open primary-job selection at level 5")
-	_press(&"move_right")
-	_press(&"move_right")
+	_press(&"menu_right")
+	_press(&"menu_right")
 	_press(&"action_confirm")
 	_check(hero_stats.primary_job == &"archer", "Job picker should allow selecting Archer")
 	_check(hero_stats.weapon_name == "Bow" and hero_stats.weapon_range == 12.0, "Primary job selection should apply its weapon mapping")
@@ -168,11 +178,11 @@ func _test_tactics_and_return() -> void:
 	_press(&"action_cancel")
 	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused, "Closing Skills must return to the paused main menu")
 	_check(game.main_menu.selected_index == 1, "Returning should retain the Skills menu selection")
-	_press(&"leader_switch_prev")
+	_press(&"menu_up")
 	_press(&"action_confirm")
 	_check(game.game_state == GameManager.GameState.TACTICS_EDITOR and paused, "Tactics editor should remain accessible")
 	_check(game.tactics_editor.grid_container.get_child_count() == 10, "Editor should display all unlocked rows")
-	_press(&"leader_switch_prev")
+	_press(&"menu_up")
 	_check(game.tactics_editor.cursor_row == 9, "Up from first row should wrap to the tenth row")
 	_press(&"action_confirm")
 	_check(game.party[0].tactics[9].enabled, "The tenth tactics row must be editable")
@@ -181,15 +191,15 @@ func _test_tactics_and_return() -> void:
 	_press(&"tactics_prev_char")
 	_check(game.party[0].tactics[9].enabled and game.tactics_editor.grid_container.get_child_count() == 10, "Switching characters must preserve configured rows")
 	for i in range(5):
-		_press(&"move_down")
-	_press(&"enemy_select_next")
+		_press(&"menu_down")
+	_press(&"menu_right")
 	_press(&"action_confirm")
-	_press(&"move_down")
-	_press(&"move_down")
+	_press(&"menu_down")
+	_press(&"menu_down")
 	_press(&"action_confirm")
-	_press(&"enemy_select_next")
+	_press(&"menu_right")
 	_press(&"action_confirm")
-	_press(&"move_down")
+	_press(&"menu_down")
 	_press(&"action_confirm")
 	_check(game.party[0].tactics[9].condition == Tactic.Condition.ENEMY_CLOSEST and game.party[0].tactics[9].action == Tactic.Action.ATTACK, "The tenth row's condition and action must be selectable")
 	game.party[0].tactics[0].enabled = false

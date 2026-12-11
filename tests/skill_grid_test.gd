@@ -60,6 +60,11 @@ func _test_core_layout() -> void:
 
 func _test_job_definitions() -> void:
 	var spell_counts := {&"green_mage": 13, &"blue_mage": 10, &"red_mage": 12}
+	var outer_edge_spells := {
+		&"green_mage": [&"terara", &"terrom", &"aquara", &"aquom", &"curom"],
+		&"blue_mage": [&"galara", &"galom", &"frostara", &"frostom"],
+		&"red_mage": [&"boltara", &"boltom", &"pyrara", &"pyrom", &"astrara", &"astrom"],
+	}
 	for job in SkillGrid.JOBS:
 		var job_id: StringName = job["id"]
 		var both_positions: Array[Vector2i] = []
@@ -70,7 +75,8 @@ func _test_job_definitions() -> void:
 			var reached: Array[Vector2i] = []
 			var slots := 0
 			var spells := 0
-			for node in nodes:
+			for node_index in range(nodes.size()):
+				var node: Dictionary = nodes[node_index]
 				var position: Vector2i = node["position"]
 				var id: StringName = node["id"]
 				_check(id not in ids, "Job node IDs must be unique")
@@ -90,8 +96,15 @@ func _test_job_definitions() -> void:
 							break
 				if node["effect"] == SkillGrid.Effect.SPELL:
 					spells += 1
+					if node["spell_id"] in outer_edge_spells.get(job_id, []):
+						_check(ring == 5, "Tier 3 and 4 spells must be on the outer ring: %s" % node["spell_id"])
 			_check(nodes.size() == 36 and slots == 3, "Each job half must have 36 nodes and 3 infusion slots")
 			_check(spells == spell_counts.get(job_id, 0), "Job spell counts must match the provisional design")
+			if job_id in outer_edge_spells:
+				for spell_index in range(SkillGrid.SPELLS[job_id].size()):
+					var spell_id: StringName = SkillGrid.SPELLS[job_id][spell_index][0]
+					if spell_id in outer_edge_spells[job_id]:
+						_check(nodes[spell_index]["effect"] == SkillGrid.Effect.MAGIC_STRENGTH, "Magic-strength bonuses must take the higher-level spells' former positions")
 			var changed := true
 			while changed:
 				changed = false
