@@ -5,10 +5,12 @@ var speed: float = 12.0
 var target_pos: Vector3
 var lifetime: float = 3.0
 var elapsed: float = 0.0
+var spell_color := Color(1.0, 0.4, 0.0)
 
-func setup(from: Vector3, to: Vector3) -> void:
+func setup(from: Vector3, to: Vector3, color: Color = Color(1.0, 0.4, 0.0)) -> void:
 	global_position = from + Vector3(0, 1.0, 0)
 	target_pos = to + Vector3(0, 0.5, 0)
+	spell_color = color
 
 	# Fire ball mesh
 	var sphere = SphereMesh.new()
@@ -17,9 +19,9 @@ func setup(from: Vector3, to: Vector3) -> void:
 	mesh = sphere
 
 	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.4, 0.0)
+	mat.albedo_color = spell_color
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.3, 0.0)
+	mat.emission = spell_color
 	mat.emission_energy_multiplier = 3.0
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	set_surface_override_material(0, mat)
@@ -48,9 +50,9 @@ func _explode() -> void:
 	flash.mesh = sphere
 
 	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.5, 0.0, 0.6)
+	mat.albedo_color = Color(spell_color.r, spell_color.g, spell_color.b, 0.6)
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.4, 0.0)
+	mat.emission = spell_color
 	mat.emission_energy_multiplier = 2.0
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

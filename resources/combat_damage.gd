@@ -3,6 +3,11 @@ extends RefCounted
 
 enum Affinity { NEUTRAL, RESISTANT, WEAK, IMMUNE, ABSORB }
 
+static func apply_critical(amount: int, critical: bool) -> int:
+	if critical and amount > 0:
+		return int(floor(amount * 1.5))
+	return amount
+
 static func resolve(power: float, defense: float, defense_factor: float, elements: Array[StringName], affinities: Dictionary[StringName, int]) -> int:
 	var magnitude := maxf(1.0, power - defense * defense_factor)
 	var multiplier := 1.0

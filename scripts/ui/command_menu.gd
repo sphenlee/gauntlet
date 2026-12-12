@@ -7,6 +7,8 @@ signal magic_selected(spell_id: String)
 signal school_selected(school_id: String)
 signal menu_cancelled
 
+const MAX_VISIBLE_OPTIONS := 8
+
 var actions: Array[String] = ["Attack", "Item"]
 var selected_index: int = 0
 var is_open: bool = false
@@ -84,6 +86,7 @@ func _update_selection() -> void:
 	var count = list.get_child_count()
 	for i in range(count):
 		var label = list.get_child(i) as Label
+		label.visible = not in_submenu or (i >= maxi(0, selected_index - MAX_VISIBLE_OPTIONS + 1) and i < maxi(MAX_VISIBLE_OPTIONS, selected_index + 1))
 		var text: String
 		if in_submenu:
 			if submenu_items[i].get("kind", "") == "school":

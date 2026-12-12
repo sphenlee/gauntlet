@@ -5,12 +5,12 @@ var lifetime: float = 1.2
 var elapsed: float = 0.0
 var rise_speed: float = 1.5
 
-func setup(text: String, color: Color, world_pos: Vector3) -> void:
+func setup(text: String, color: Color, world_pos: Vector3, critical: bool = false) -> void:
 	self.text = text
 	modulate = color
 	outline_modulate = Color(0, 0, 0, 1)
 	outline_size = 4
-	font_size = 64
+	font_size = 21 if critical else 16
 	pixel_size = 0.015
 	billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

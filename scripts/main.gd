@@ -3,6 +3,17 @@ extends Node3D
 
 enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR, SKILL_GRID, SAVE_PICKER }
 
+const PARTY_MODELS := {
+	"Hero": preload("res://addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb"),
+	"Warrior": preload("res://addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb"),
+	"Mage": preload("res://addons/kaykit_character_pack_adventures/Characters/gltf/Mage.glb"),
+}
+const PARTY_EQUIPMENT := {
+	"Hero": ["1H_Sword", "Badge_Shield"],
+	"Warrior": ["1H_Axe", "Barbarian_Round_Shield"],
+	"Mage": ["1H_Wand", "Spellbook"],
+}
+
 var game_state: GameState = GameState.NORMAL
 var current_level: int = 1
 var party_leader_index: int = 0
@@ -141,6 +152,7 @@ func _create_player_character(char_name: String, color: Color) -> PlayerCharacte
 			stats.growth_lck = 2
 
 	character.stats = stats
+	character.portrait_color = color
 
 	# Collision
 	var col = CollisionShape3D.new()
@@ -151,17 +163,15 @@ func _create_player_character(char_name: String, color: Color) -> PlayerCharacte
 	col.position.y = 0.8
 	character.add_child(col)
 
-	# Mesh
-	var mesh_inst = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 0.4
-	capsule.height = 1.6
-	mesh_inst.mesh = capsule
-	var mat = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh_inst.set_surface_override_material(0, mat)
-	mesh_inst.position.y = 0.8
-	character.add_child(mesh_inst)
+	var model := (PARTY_MODELS[char_name] as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	model.scale = Vector3.ONE * 0.7
+	for slot_name in ["handslot_l", "handslot_r"]:
+		var slot := model.find_child(slot_name, true, false)
+		for equipment in slot.get_children():
+			if equipment is MeshInstance3D:
+				equipment.visible = equipment.name in PARTY_EQUIPMENT[char_name]
+	character.add_child(model)
 
 	# HP bar
 	_add_hp_bar(character, Color(0.2, 0.5, 1.0))
@@ -219,6 +229,7 @@ func _build_ui() -> void:
 	command_menu.anchor_top = 1.0
 	command_menu.anchor_right = 0.0
 	command_menu.anchor_bottom = 1.0
+	command_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	command_menu.offset_left = 20
 	command_menu.offset_top = -140
 	command_menu.offset_right = 220
@@ -590,22 +601,19 @@ func _reset_member_for_arena(member: PlayerCharacter, index: int) -> void:
 	member.charge_action = ""
 	member.charge_target = null
 	member.charge_time = 0.0
-	member.last_attack_target = null
 	if member.stats.is_alive():
 		member.state = PlayerCharacter.State.IDLE
-		member.rotation_degrees.z = 0
 	else:
 		member.state = PlayerCharacter.State.DEAD
-		member.rotation_degrees.z = 90
 		member.death_position = member.global_position
+	member.reset_visual_state()
 
 func _handle_normal_input(event: InputEvent) -> void:
 	if event.is_action_pressed("action_confirm"):
 		var leader = party[party_leader_index]
 		if is_instance_valid(leader) and leader.state != PlayerCharacter.State.DEAD:
-			# Cancel any in-progress charge and prevent auto-repeat
+			# Cancel any in-progress charge.
 			leader.cancel_charge()
-			leader.last_attack_target = null
 			# Set available actions based on leader capabilities
 			var available_actions: Array[String] = ["Attack", "Item"]
 			if not SpellBook.available_schools(leader.stats).is_empty():
@@ -702,6 +710,9 @@ func _manual_spell_target_valid(caster: PlayerCharacter, spell: Dictionary, targ
 	if spell.is_empty() or not SpellBook.is_learned(caster.stats, spell["id"]) or caster.stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, target):
 		spell_notice.text = "Spell or target is unavailable."
 		return false
+	if target is PlayerCharacter and spell.get("effect") in [&"heal", &"revive"] and TacticsEngine.is_target_reserved(target, caster, party):
+		spell_notice.text = "Another character is already targeting this ally."
+		return false
 	if caster.global_position.distance_to(target.global_position) > spell["range"]:
 		spell_notice.text = "Target is out of spell range."
 		return false
@@ -713,6 +724,9 @@ func _use_item_on_party_member(index: int) -> void:
 		return
 	var target = party[index]
 	if not is_instance_valid(target):
+		return
+	var leader := party[party_leader_index]
+	if TacticsEngine.is_target_reserved(target, leader, party):
 		return
 	# Revive targets dead characters, other items target alive ones
 	if pending_item_id == "revive":
@@ -732,7 +746,6 @@ func _use_item_on_party_member(index: int) -> void:
 	item["count"] -= 1
 
 	# Start charge on the leader with the item action
-	var leader = party[party_leader_index]
 	leader.start_charge("item:" + pending_item_id, target, 0.75)
 
 	command_menu.close_menu()
@@ -933,7 +946,8 @@ func _on_tactics_opened() -> void:
 	_set_game_state(GameState.TACTICS_EDITOR)
 
 func _on_tactics_editor_closed() -> void:
-	_set_game_state(GameState.NORMAL)
+	main_menu.open_menu(false)
+	_set_game_state(GameState.MAIN_MENU)
 
 func _on_skills_opened() -> void:
 	main_menu.is_open = false
@@ -956,8 +970,8 @@ func _refresh_item_capacities() -> void:
 			capacity += member.stats.item_capacity_bonus(StringName(key))
 		items[key]["max"] = capacity
 
-func _on_character_damage_taken(character: PlayerCharacter, amount: int) -> void:
-	_spawn_floating_number(str(amount), Color(1.0, 0.6, 0.0), character.global_position)
+func _on_character_damage_taken(character: PlayerCharacter, amount: int, critical: bool) -> void:
+	_spawn_floating_number(str(amount), Color(1.0, 0.6, 0.0), character.global_position, critical)
 
 func _on_character_healed(character: PlayerCharacter, amount: int) -> void:
 	_spawn_floating_number("+" + str(amount), Color(0.2, 1.0, 0.3), character.global_position)
@@ -966,27 +980,40 @@ func _on_character_levelled_up(character: PlayerCharacter) -> void:
 	_spawn_floating_number("LEVEL UP! Lv" + str(character.stats.level), Color(1.0, 1.0, 0.3), character.global_position)
 
 func _on_spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D) -> void:
-	if spell_id == "pyre" and is_instance_valid(target):
+	var spell := SpellBook.definition(StringName(spell_id))
+	if not spell.is_empty() and is_instance_valid(target):
 		var projectile = FireProjectile.new()
 		projectile.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(projectile)
-		projectile.setup(character.global_position, target.global_position)
+		projectile.setup(character.global_position, target.global_position, _spell_color(spell["element"]))
 
-func _on_enemy_damage_taken(enemy: Enemy, amount: int) -> void:
-	_spawn_floating_number(str(amount), Color(0.3, 0.6, 1.0), enemy.global_position)
+func _spell_color(element: StringName) -> Color:
+	match element:
+		&"earth": return Color(0.65, 0.4, 0.15)
+		&"water": return Color(0.15, 0.5, 1.0)
+		&"air": return Color(0.45, 1.0, 0.65)
+		&"ice": return Color(0.65, 0.9, 1.0)
+		&"lightning": return Color(1.0, 0.9, 0.2)
+		&"fire": return Color(1.0, 0.4, 0.0)
+	return Color(0.85, 0.6, 1.0)
+
+func _on_enemy_damage_taken(enemy: Enemy, amount: int, critical: bool) -> void:
+	_spawn_floating_number(str(amount), Color(0.3, 0.6, 1.0), enemy.global_position, critical)
 
 func _on_enemy_healed(enemy: Enemy, amount: int) -> void:
 	_spawn_floating_number("+" + str(amount), Color(0.2, 1.0, 0.3), enemy.global_position)
 
-func _spawn_floating_number(text: String, color: Color, pos: Vector3) -> void:
+func _spawn_floating_number(text: String, color: Color, pos: Vector3, critical: bool = false) -> void:
 	var num = FloatingNumber.new()
 	num.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(num)
-	num.setup(text, color, pos)
+	num.setup(text, color, pos, critical)
 
 func _on_character_charge_started(character: PlayerCharacter, target: Node3D) -> void:
 	if character.charge_action.begins_with("magic:"):
-		_spawn_arc(character, target, Color(1.0, 0.3, 0.1))
+		var spell := SpellBook.definition(StringName(character.charge_action.trim_prefix("magic:")))
+		if not spell.is_empty():
+			_spawn_arc(character, target, _spell_color(spell["element"]))
 	elif character.charge_action.begins_with("item:"):
 		_spawn_arc(character, target, Color(0.2, 1.0, 0.3))
 	else:
@@ -1038,16 +1065,20 @@ func _on_portal_entered() -> void:
 	_save_checkpoint()
 
 func _advance_level() -> void:
-	# Reset party positions
-	for i in range(party.size()):
-		if is_instance_valid(party[i]):
-			_reset_member_for_arena(party[i], i)
-
-	# Heal party slightly between levels and award arena clear EXP
+	# Fully heal the party between arenas and award clear EXP to survivors.
 	var clear_exp = 15 * current_level
-	for member in party:
-		if is_instance_valid(member) and member.state != PlayerCharacter.State.DEAD:
-			member.stats.heal(member.stats.max_hp / 4)
+	for i in range(party.size()):
+		var member := party[i]
+		if not is_instance_valid(member):
+			continue
+		var was_alive := member.state != PlayerCharacter.State.DEAD
+		var healed_amount := member.stats.max_hp - member.stats.current_hp
+		member.stats.current_hp = member.stats.max_hp
+		_reset_member_for_arena(member, i)
+		if healed_amount > 0:
+			member.hp_changed.emit(member)
+			member.healed.emit(member, healed_amount)
+		if was_alive:
 			member.gain_exp(clear_exp)
 
 	# Replenish items

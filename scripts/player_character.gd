@@ -5,7 +5,7 @@ signal hp_changed(character: PlayerCharacter)
 signal charge_changed(character: PlayerCharacter)
 signal died(character: PlayerCharacter)
 signal charge_started(character: PlayerCharacter, target: Node3D)
-signal damage_taken(character: PlayerCharacter, amount: int)
+signal damage_taken(character: PlayerCharacter, amount: int, critical: bool)
 signal healed(character: PlayerCharacter, amount: int)
 signal levelled_up(character: PlayerCharacter)
 signal spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D)
@@ -26,10 +26,9 @@ var charge_action: String = ""
 var charge_target: Node3D = null
 var acting_timer: float = 0.0
 var acting_duration: float = 0.5
-var last_attack_target: Node3D = null
-var last_charge_duration: float = 1.5
 var death_position: Vector3 = Vector3.ZERO
 var mp_regen_progress: float = 0.0
+var manual_movement_active: bool = false
 
 # Formation offset for followers
 var formation_offset: Vector3 = Vector3.ZERO
@@ -40,7 +39,8 @@ var tactic_cooldown: float = 0.0
 var tactic_delay: float = 1.5
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-var mesh: MeshInstance3D
+var portrait_color: Color = Color.WHITE
+var animation_player: AnimationPlayer
 var collision: CollisionShape3D
 var hp_bar: MeshInstance3D
 
@@ -51,12 +51,13 @@ func ensure_tactic_slots() -> void:
 func _ready() -> void:
 	# Find child nodes created programmatically
 	for child in get_children():
-		if child is MeshInstance3D and child.name != "HPBar":
-			mesh = child
-		elif child is CollisionShape3D:
+		if child is CollisionShape3D:
 			collision = child
 		elif child.name == "HPBar":
 			hp_bar = child
+		elif child.name == "Model":
+			animation_player = child.get_node("AnimationPlayer") as AnimationPlayer
+	reset_visual_state()
 
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
@@ -77,7 +78,43 @@ func _physics_process(delta: float) -> void:
 			_handle_acting(delta)
 
 	move_and_slide()
+	_update_visual_animation()
 	_update_hp_bar()
+
+func _update_visual_animation() -> void:
+	if not animation_player or state == State.ACTING or state == State.DEAD:
+		return
+	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var moving := horizontal_velocity.length_squared() > 0.01
+	if moving:
+		var target_angle := atan2(horizontal_velocity.x, horizontal_velocity.z)
+		rotation.y = lerp_angle(rotation.y, target_angle, 0.15)
+	var clip := &"Walking_A" if moving else &"Idle"
+	if animation_player.current_animation != clip or not animation_player.is_playing():
+		animation_player.speed_scale = 1.0
+		animation_player.play(clip)
+
+func reset_visual_state() -> void:
+	if not animation_player:
+		return
+	animation_player.speed_scale = 1.0
+	if state == State.DEAD:
+		animation_player.play(&"Death_A")
+		animation_player.seek(animation_player.get_animation(&"Death_A").length, true)
+		animation_player.pause()
+	else:
+		animation_player.play(&"Idle")
+
+func _play_action_animation(action: String) -> void:
+	if not animation_player:
+		return
+	var clip := &"1H_Melee_Attack_Chop"
+	if action.begins_with("magic:"):
+		clip = &"Spellcast_Shoot"
+	elif action.begins_with("item:"):
+		clip = &"Use_Item"
+	animation_player.speed_scale = animation_player.get_animation(clip).length / acting_duration
+	animation_player.play(clip)
 
 func _regenerate_mp(delta: float) -> void:
 	if stats.current_mp >= stats.max_mp:
@@ -115,14 +152,19 @@ func _handle_charging(delta: float) -> void:
 	if is_magic and (spell.is_empty() or not SpellBook.is_learned(stats, spell["id"]) or stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, charge_target)):
 		cancel_charge()
 		return
+	if not is_instance_valid(charge_target):
+		cancel_charge()
+		return
+	if charge_target is Enemy and charge_target.state == Enemy.State.DEAD:
+		cancel_charge()
+		return
 	charge_time += delta
 	charge_changed.emit(self)
 
-	# Approach the selected target while charging.
-	if charge_target and is_instance_valid(charge_target):
-		var dist = global_position.distance_to(charge_target.global_position)
-		var action_range: float = spell["range"] if is_magic else stats.weapon_range
-		if dist > action_range:
+	var distance := global_position.distance_to(charge_target.global_position)
+	var action_range: float = spell["range"] if is_magic else stats.weapon_range
+	if not (is_leader and manual_movement_active):
+		if distance > action_range:
 			var dir = (charge_target.global_position - global_position).normalized()
 			dir.y = 0
 			velocity.x = dir.x * move_speed * 0.5
@@ -130,11 +172,8 @@ func _handle_charging(delta: float) -> void:
 		else:
 			velocity.x = move_toward(velocity.x, 0, move_speed)
 			velocity.z = move_toward(velocity.z, 0, move_speed)
-	else:
-		velocity.x = move_toward(velocity.x, 0, move_speed)
-		velocity.z = move_toward(velocity.z, 0, move_speed)
 
-	if charge_time >= charge_duration and (not is_magic or global_position.distance_to(charge_target.global_position) <= spell["range"]):
+	if charge_time >= charge_duration and distance <= action_range:
 		_execute_action()
 
 func _handle_acting(delta: float) -> void:
@@ -144,26 +183,12 @@ func _handle_acting(delta: float) -> void:
 	if acting_timer >= acting_duration:
 		state = State.IDLE
 		charge_changed.emit(self)
-		_try_auto_repeat_attack()
-
-func _try_auto_repeat_attack() -> void:
-	if not last_attack_target or not is_instance_valid(last_attack_target):
-		last_attack_target = null
-		return
-	# Check if target is still alive
-	if last_attack_target.has_method("is_alive") and not last_attack_target.is_alive():
-		last_attack_target = null
-		return
-	if last_attack_target is Enemy and last_attack_target.state == Enemy.State.DEAD:
-		last_attack_target = null
-		return
-	# Auto-repeat attack on same target
-	start_charge("attack", last_attack_target, last_charge_duration)
 
 func start_charge(action: String, target: Node3D, duration: float) -> void:
 	if state == State.DEAD:
 		return
 	# Cancel any existing charge (no credit for partial)
+	manual_movement_active = false
 	state = State.CHARGING
 	charge_action = action
 	charge_target = target
@@ -174,6 +199,7 @@ func start_charge(action: String, target: Node3D, duration: float) -> void:
 
 func cancel_charge() -> void:
 	if state == State.CHARGING:
+		manual_movement_active = false
 		if charge_action.begins_with("magic:"):
 			velocity.x = 0.0
 			velocity.z = 0.0
@@ -181,7 +207,6 @@ func cancel_charge() -> void:
 		charge_action = ""
 		charge_target = null
 		charge_time = 0.0
-		last_attack_target = null
 		charge_changed.emit(self)
 
 func _execute_action() -> void:
@@ -192,15 +217,18 @@ func _execute_action() -> void:
 			return
 	state = State.ACTING
 	acting_timer = 0.0
+	if is_instance_valid(charge_target):
+		var direction := charge_target.global_position - global_position
+		if Vector2(direction.x, direction.z).length_squared() > 0.01:
+			rotation.y = atan2(direction.x, direction.z)
+	_play_action_animation(charge_action)
 
 	if charge_action == "attack" and charge_target and is_instance_valid(charge_target):
-		last_attack_target = charge_target
-		last_charge_duration = charge_duration
 		var damage = _calculate_damage()
 		if charge_target.has_method("take_hit"):
 			if charge_target is Enemy:
 				var enemy := charge_target as Enemy
-				var dealt: int = enemy.take_hit(damage)
+				var dealt: int = enemy.take_hit(damage, [], stats.roll_critical_hit())
 				if dealt > 0 and enemy.state == Enemy.State.DEAD:
 					gain_exp(10 * enemy.stats.level)
 			else:
@@ -258,7 +286,10 @@ func _execute_spell(spell: Dictionary) -> void:
 		if spell["element"] != &"":
 			elements.append(spell["element"])
 		for enemy in targets:
-			var damage: int = enemy.take_spell_hit(power * randf_range(0.9, 1.1), elements)
+			if enemy != charge_target:
+				spell_cast.emit(self, String(spell["id"]), enemy)
+			var varied_power := power * randf_range(0.9, 1.1)
+			var damage: int = enemy.take_spell_hit(varied_power, elements, stats.roll_critical_hit())
 			if damage > 0:
 				effective = true
 				if enemy.state == Enemy.State.DEAD:
@@ -279,25 +310,25 @@ func _execute_spell(spell: Dictionary) -> void:
 	if effective:
 		stats.current_mp = mini(stats.max_mp, stats.current_mp + MP_PER_SUCCESSFUL_SPELL)
 
-func take_hit(damage: int) -> void:
+func take_hit(damage: int, critical: bool = false) -> void:
 	if state == State.DEAD:
 		return
 	var reduced = maxi(1, damage - stats.defense)
+	reduced = CombatDamage.apply_critical(reduced, critical)
 	stats.take_damage(reduced)
 	hp_changed.emit(self)
-	damage_taken.emit(self, reduced)
+	damage_taken.emit(self, reduced, critical)
 	if not stats.is_alive():
 		_die()
 
 func _die() -> void:
 	state = State.DEAD
-	last_attack_target = null
 	death_position = global_position
+	velocity = Vector3.ZERO
+	if animation_player:
+		animation_player.speed_scale = 1.0
+		animation_player.play(&"Death_A")
 	died.emit(self)
-	# Fall over
-	var tween = create_tween()
-	tween.tween_property(self, "rotation_degrees:z", 90.0, 0.5)
-	tween.tween_property(self, "position:y", position.y - 0.5, 0.3)
 
 func gain_exp(amount: int) -> void:
 	if state == State.DEAD:
@@ -313,7 +344,7 @@ func revive(heal_pct: float) -> void:
 	state = State.IDLE
 	# Restore at death position
 	global_position = death_position
-	rotation_degrees.z = 0
+	reset_visual_state()
 	hp_changed.emit(self)
 	healed.emit(self, stats.current_hp)
 
@@ -339,6 +370,7 @@ func get_charge_text() -> String:
 func apply_leader_input(input_dir: Vector2, cam_basis: Basis) -> void:
 	if state == State.DEAD:
 		return
+	manual_movement_active = state == State.CHARGING and is_instance_valid(charge_target) and input_dir.length() > 0.1
 	if input_dir.length() > 0.1:
 		# Manual input overrides automatic (charge) movement
 		var dir = (cam_basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()

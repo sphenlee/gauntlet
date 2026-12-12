@@ -1,14 +1,33 @@
 class_name SpellBook
 extends RefCounted
 
-const SPELLS: Array[Dictionary] = [
-	{
-		"id": &"pyre", "name": "Pyre", "school": &"red_mage",
-		"level": 1, "target": &"enemy", "effect": &"damage",
-		"range": 12.0, "mp_cost": 6, "charge_time": 2.0,
-		"element": &"fire", "power": 1.0,
-	},
+const FAMILIES: Array[Dictionary] = [
+	{"school": &"red_mage", "element": &"fire", "names": ["Pyre", "Pyris", "Pyrara", "Pyrom"]},
+	{"school": &"red_mage", "element": &"lightning", "names": ["Bolt", "Boltis", "Boltara", "Boltom"]},
+	{"school": &"red_mage", "element": &"", "names": ["Astra", "Astris", "Astrara", "Astrom"]},
+	{"school": &"green_mage", "element": &"earth", "names": ["Terra", "Terris", "Terara", "Terrom"]},
+	{"school": &"green_mage", "element": &"water", "names": ["Aqua", "Aquis", "Aquara", "Aquom"]},
+	{"school": &"blue_mage", "element": &"air", "names": ["Gale", "Galis", "Galara", "Galom"]},
+	{"school": &"blue_mage", "element": &"ice", "names": ["Frost", "Frostis", "Frostara", "Frostom"]},
 ]
+const MP_COSTS := [6, 10, 12, 18]
+const CHARGE_TIMES := [2.0, 2.5, 2.5, 3.0]
+static var SPELLS: Array[Dictionary] = _build_spells()
+
+static func _build_spells() -> Array[Dictionary]:
+	var spells: Array[Dictionary] = []
+	for family in FAMILIES:
+		for index in range(4):
+			var spell_name: String = family["names"][index]
+			spells.append({
+				"id": StringName(spell_name.to_lower()), "name": spell_name,
+				"school": family["school"], "level": index + 1,
+				"target": &"enemy" if index % 2 == 0 else &"all_enemies",
+				"effect": &"damage", "range": 12.0,
+				"mp_cost": MP_COSTS[index], "charge_time": CHARGE_TIMES[index],
+				"element": family["element"], "power": 1.0 if index < 2 else 1.75,
+			})
+	return spells
 
 static func definition(spell_id: StringName) -> Dictionary:
 	for spell in SPELLS:

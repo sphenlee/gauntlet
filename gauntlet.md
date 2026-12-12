@@ -28,8 +28,8 @@ are various fantasy style creatures and monsters.
 After defeating the boss (and before starting the first arena), there is a "rest stop" arena
 where players can replenish items, and purchase new weapons, accessories and spells (not yet implemented).
 
-Between levels, the party is partially healed (25% of max HP) and all items are replenished
-to their maximum counts.
+Between levels, the party is fully healed (including reviving any KO'd members) and all
+items are replenished to their maximum counts.
 
 If all three party members are defeated, the player is returned to the most recent rest stop
 arena, and fully healed, to try again.
@@ -40,6 +40,8 @@ Player Characters
 The player controls a party of 3 characters with different appearances. One character is
 the party leader (but may be switched during play) and is directly controlled by the player.
 The other characters follow in formation behind the party leader.
+Hero, Warrior, and Mage use the KayKit knight, barbarian, and mage models, respectively,
+with movement, action, and death animations. Enemy appearances remain placeholders.
 Camera is third person, hovering above the party leader to see an area of the battle arena.
 
 Combat
@@ -54,9 +56,8 @@ automation only.
 If the player selects an action for a character while another is charging, then the charge is cancelled
 and the new action starts to charge; there is no credit for the partial charge.
 
-After a character's attack action completes, if the target is still alive, the character automatically
-begins charging attack on the same target again. This auto-repeat is cancelled if the player opens
-the command menu or manually cancels the charge.
+After an action completes, subsequent automated actions are selected by the tactics engine; attacks
+do not repeat independently of tactics.
 
 Player character weapon attacks always hit. Enemy weapon attacks have a hit
 chance of `100 / (100 + target AGL)`; an enemy affected by Darkness always
@@ -145,6 +146,13 @@ Characters have the following stats:
 * defense (DEF)
 * agility (AGL)
 * luck (LCK)
+
+Luck determines the critical-hit chance for weapon attacks and damaging spells,
+including enemy attacks. The chance is `clamp(0.01 + (LCK - 5) * 0.99 / 212, 0, 1)`:
+starting LCK 5 gives 1%, and LCK 217 gives 100%. The latter is the Mage's
+level-100 LCK with the core and two mage-job Luck bonuses. Each target of an
+area spell is rolled separately. Critical hits multiply positive damage by 1.5
+after defense and affinity, rounding down; immunity and absorption are unchanged.
 
 Characters also have a level (LVL) and experience (EXP).
 Characters have skill points (SP) they can spend to learn new skills.
@@ -338,8 +346,7 @@ Remaining TODOs
 
 Combat & Actions
 ----------------
-* Expand the magic system beyond learned Red Mage Pyre to the remaining
-  red/green/blue/arcane spell schools.
+* Add healing and status magic, plus infusion-granted arcane spells.
 * Status effects — buffs, debuffs, icons in character info area
 * Character stats screen in main menu (stats on right side)
 

@@ -6,6 +6,8 @@ signal editor_closed
 enum Column { TOGGLE, CONDITION, ACTION }
 enum EditorState { GRID, CONDITION_PICKER, ACTION_PICKER }
 
+const MAX_VISIBLE_OPTIONS := 5
+
 var party: Array[PlayerCharacter] = []
 var character_index: int = 0
 var cursor_row: int = 0
@@ -207,6 +209,7 @@ func _open_picker(title: String, options: Array) -> void:
 func _update_picker_cursor() -> void:
 	for i in range(picker_list.get_child_count()):
 		var label = picker_list.get_child(i) as Label
+		label.visible = i >= maxi(0, picker_index - MAX_VISIBLE_OPTIONS + 1) and i < maxi(MAX_VISIBLE_OPTIONS, picker_index + 1)
 		var text = label.text.trim_prefix("> ")
 		if i == picker_index:
 			label.text = "> " + text

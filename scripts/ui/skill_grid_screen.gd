@@ -240,10 +240,7 @@ func _refresh() -> void:
 	header.text = "Skills: %s  |  Lv %d  |  SP %d  |  Jobs: %s / %s" % [stats.character_name, stats.level, stats.skill_points, primary_name, secondary_name]
 	canvas.stats = stats
 	canvas.selected = cursor_position
-	if character.mesh:
-		var material := character.mesh.get_surface_override_material(0) as StandardMaterial3D
-		if material:
-			canvas.portrait_color = material.albedo_color
+	canvas.portrait_color = character.portrait_color
 	canvas.queue_redraw()
 
 	var node := _node_at(cursor_position)

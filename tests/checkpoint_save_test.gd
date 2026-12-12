@@ -162,11 +162,15 @@ func _test_checkpoint_timing() -> void:
 	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == before, "Game-over reset must preserve the previous checkpoint")
 	game.party[1].stats.current_hp = 0
 	game.party[1].state = PlayerCharacter.State.DEAD
+	game.party[0].stats.current_hp = 1
+	game.party[2].stats.current_hp = 1
 	game._on_portal_entered()
 	var checkpoint := saves.read_slot(1)
 	_check(checkpoint["ok"] and checkpoint["arena"] == 2, "Entering the next arena should update the active slot")
 	_check(checkpoint["characters"][0]["stats"].skill_points == game.party[0].stats.skill_points, "Checkpoint should include progression earned since the previous arena")
-	_check(checkpoint["characters"][1]["stats"].current_hp == 0 and game.party[1].state == PlayerCharacter.State.DEAD, "Arena transition and checkpoint should preserve KO state")
+	for member in game.party:
+		_check(member.stats.current_hp == member.stats.max_hp and member.state != PlayerCharacter.State.DEAD, "Every party member should enter the next arena fully healed")
+	_check(checkpoint["characters"][1]["stats"].current_hp == game.party[1].stats.max_hp, "Checkpoint should record revived party members at full HP")
 	_check(checkpoint["items"]["potion"] == game.items["potion"]["max"], "Checkpoint should reflect normal item replenishment")
 	_check(not game.arena.portal_active and game.enemies.size() == 2, "A checkpoint must begin with a fresh encounter")
 	var preserved := FileAccess.get_file_as_string(saves.slot_path(1))

@@ -4,7 +4,7 @@ extends CharacterBody3D
 signal hp_changed(enemy: Enemy)
 signal died(enemy: Enemy)
 signal charge_started(enemy: Enemy, target: Node3D)
-signal damage_taken(enemy: Enemy, amount: int)
+signal damage_taken(enemy: Enemy, amount: int, critical: bool)
 signal healed(enemy: Enemy, amount: int)
 
 enum State { IDLE, CHARGING, ACTING, DEAD }
@@ -134,7 +134,9 @@ func _execute_attack() -> void:
 		var dist = global_position.distance_to(charge_target.global_position)
 		if dist <= attack_range * 1.5:  # Small grace range
 			var damage = _calculate_damage()
-			if charge_target.has_method("take_hit"):
+			if charge_target is PlayerCharacter:
+				charge_target.take_hit(damage, stats.roll_critical_hit())
+			elif charge_target.has_method("take_hit"):
 				charge_target.take_hit(damage)
 
 	charge_target = null
@@ -157,16 +159,17 @@ func set_affinities(value: Dictionary[StringName, int]) -> bool:
 	_affinities = value.duplicate()
 	return true
 
-func take_hit(damage: int, elements: Array[StringName] = []) -> int:
-	return _apply_combat_damage(float(damage), 1.0, elements)
+func take_hit(damage: int, elements: Array[StringName] = [], critical: bool = false) -> int:
+	return _apply_combat_damage(float(damage), 1.0, elements, critical)
 
-func take_spell_hit(power: float, elements: Array[StringName] = []) -> int:
-	return _apply_combat_damage(power, 0.5, elements)
+func take_spell_hit(power: float, elements: Array[StringName] = [], critical: bool = false) -> int:
+	return _apply_combat_damage(power, 0.5, elements, critical)
 
-func _apply_combat_damage(power: float, defense_factor: float, elements: Array[StringName]) -> int:
+func _apply_combat_damage(power: float, defense_factor: float, elements: Array[StringName], critical: bool) -> int:
 	if state == State.DEAD or not stats.is_alive():
 		return 0
 	var amount := DamageResolver.resolve(power, float(stats.defense), defense_factor, elements, _affinities)
+	amount = DamageResolver.apply_critical(amount, critical)
 	var previous_hp := stats.current_hp
 	if amount > 0:
 		stats.take_damage(amount)
@@ -178,7 +181,7 @@ func _apply_combat_damage(power: float, defense_factor: float, elements: Array[S
 		return 0
 	hp_changed.emit(self)
 	if amount > 0:
-		damage_taken.emit(self, amount)
+		damage_taken.emit(self, amount, critical)
 		_flash_damage()
 		if not stats.is_alive():
 			_die()

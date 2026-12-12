@@ -15,10 +15,28 @@ static func evaluate(character: PlayerCharacter, tactics: Array[Tactic], party: 
 
 		# Check implicit conditions on each candidate, pick first valid
 		for target in candidates:
+			if is_target_reserved(target, character, party):
+				continue
 			if _check_action_implicit(tactic.action, target, items, character, tactic.spell_id):
 				return _build_action(tactic.action, target, tactic.spell_id)
 
 	return {}
+
+static func is_target_reserved(target: Node3D, character: PlayerCharacter, party: Array[PlayerCharacter]) -> bool:
+	for member in party:
+		if not is_instance_valid(member) or member == character or member.state != PlayerCharacter.State.CHARGING:
+			continue
+		if member.charge_target == target and _is_healing_action(member.charge_action):
+			return true
+	return false
+
+static func _is_healing_action(action: String) -> bool:
+	if action in ["item:potion", "item:hi_potion", "item:revive"]:
+		return true
+	if action.begins_with("magic:"):
+		var spell := SpellBook.definition(StringName(action.trim_prefix("magic:")))
+		return spell.get("effect") in [&"heal", &"revive"]
+	return false
 
 static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party: Array[PlayerCharacter], enemies: Array[Enemy], leader: PlayerCharacter) -> Array[Node3D]:
 	var candidates: Array[Node3D] = []

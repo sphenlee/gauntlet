@@ -43,6 +43,13 @@ func heal(amount: int) -> void:
 func is_alive() -> bool:
 	return current_hp > 0
 
+func critical_hit_chance() -> float:
+	return clampf(0.01 + (luck - 5) * 0.99 / 212.0, 0.0, 1.0)
+
+func roll_critical_hit() -> bool:
+	var chance := critical_hit_chance()
+	return chance >= 1.0 or (chance > 0.0 and randf() < chance)
+
 func get_attack_power() -> int:
 	return strength + get_weapon_power()
 

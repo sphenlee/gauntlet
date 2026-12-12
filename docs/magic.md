@@ -18,9 +18,9 @@ Characters start without spells, including the character named Mage. Job spells
 are learned through the skill grid; Pyre is learned through the Red Mage grid.
 Higher-level spell nodes have no separate prerequisite requiring earlier spell
 levels; the normal grid-adjacency and SP rules apply.
-Pyre is currently playable; the other spell families, healing and status
-effects are planned for later phases. Select Magic, then a school and a learned
-spell. An unlearned or unaffordable spell cannot be cast.
+The six elemental spell families and non-elemental Astra family are playable;
+healing and status effects are planned for a later phase. Select Magic, then a
+school and a learned spell. An unlearned or unaffordable spell cannot be cast.
 Manual spell selection requires a target in range; tactics can approach an
 out-of-range target while charging. A spell is cancelled without spending MP if
 its selected target becomes invalid or the caster no longer has enough MP.

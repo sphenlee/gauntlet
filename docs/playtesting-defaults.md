@@ -98,8 +98,8 @@ animations together rather than treating range as just a UI label.
 - Both effects are capped at maximum MP. Regeneration pauses during game pause
   and while KO; partial progress is not accumulated at maximum MP.
 
-Pyre refunds MP when it damages an enemy. Future healing and area spells will
-use the same rule.
+Offensive spells refund MP when they damage an enemy, once per cast even when
+multiple enemies are hit. Future healing spells will use the same rule.
 
 ### Offensive families
 
@@ -126,6 +126,10 @@ For each target, use the following provisional damage calculation:
 5. Round the absolute result down to an integer, with a minimum of 1 only when
    the unrounded magnitude is nonzero. Positive results deal damage; negative
    results heal up to maximum HP.
+6. Roll a critical hit independently for each target using the caster's LCK.
+   Multiply positive damage by 1.5 and round down on a critical hit; immunity
+   and absorption are unaffected. See [character stats](../gauntlet.md#character-stats)
+   for the chance formula.
 
 For example, at STR 10 and level 1, the unvaried tier-1 power before defense is
 21.5; tier 3 is 37.625. The level 2 and 4 versions use the same respective

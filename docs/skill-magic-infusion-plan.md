@@ -11,7 +11,7 @@ charging and tactics behavior playable.
 
 The current prototype has character levels, SP, a playable core skill grid,
 expandable tactics rows and weapon POW/range. It has job selection, checkpoint
-saves, learned Pyre and elemental combat affinities. The other spell families,
+saves, offensive spell families and elemental combat affinities. Healing,
 status effects and infusion inventory are not implemented yet.
 
 ## Decisions to settle before the affected phase
@@ -171,8 +171,7 @@ Godot is available in the validation environment.
 Implemented: learned Pyre uses the shared spell, targeting and tactics paths;
 legacy Fire tactics migrate to Pyre without bypassing its unlock. The shared
 combat path supports elemental affinities, area resolution and effective-cast
-MP refunds. Additional playable spells and status effects remain in phases 5
-and 6.
+MP refunds. Healing and status effects remain in phase 6.
 
 ## 5. Offensive spell families
 
@@ -188,6 +187,10 @@ and 6.
 - Implement the related gauntlet.md TODOs for more spells and suitable spell
   visuals, reusing the existing projectile/arc where appropriate. Test both
   strengths, single/all targeting, each element and the non-elemental family.
+
+Implemented: all seven offensive families use learned grid nodes, shared
+casting and tactics, per-element visuals, and the provisional costs and
+damage values. Long spell and tactics lists keep the selected option visible.
 
 ## 6. Healing, protection and status effects
 
