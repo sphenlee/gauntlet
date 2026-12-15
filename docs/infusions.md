@@ -31,10 +31,10 @@ element's affinity only once (see [elements](../gauntlet.md#elements)).
 List
 ----
 
-* Red Magic Infusion - increases effective STR for red magic spells
-* Green Magic Infusion - increases effective STR for green damage spells, but
+* Red Magic Infusion - increases effective MAG for red magic spells
+* Green Magic Infusion - increases effective MAG for green damage spells, but
   not Cure/Curara/Curom, Shell or Arise
-* Blue Magic Infusion - increases effective STR for blue damage spells, but
+* Blue Magic Infusion - increases effective MAG for blue damage spells, but
   not Darkness or Sleep
 * Strength Infusion - increases the weapon's POW
 * elemental infusions - one for each element, adds the specific element to

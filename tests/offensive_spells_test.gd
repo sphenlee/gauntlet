@@ -67,8 +67,8 @@ func _run() -> void:
 
 func _test_families() -> void:
 	var casters := {&"green_mage": game.party[0], &"blue_mage": game.party[1], &"red_mage": game.party[2]}
-	var costs := [6, 10, 12, 18]
-	var charges := [2.0, 2.5, 2.5, 3.0]
+	var costs := [6, 12, 24, 44]
+	var charges := [1.25, 2.0, 3.0, 4.0]
 	for family in FAMILIES:
 		var caster: PlayerCharacter = casters[family["school"]]
 		for index in range(4):
@@ -83,7 +83,7 @@ func _test_families() -> void:
 			caster.stats.learned_skill_ids.clear()
 			var node_id := StringName("1_%s_spell_%s" % [family["school"], id])
 			var node := caster.stats._skill_node(node_id)
-			_check(not node.is_empty() and node["spell_id"] == id and node["cost"] == [2, 3, 4, 5][index], "%s must match its skill-grid node" % id)
+			_check(not node.is_empty() and node["spell_id"] == id and node["cost"] == [2, 4, 4, 8][index], "%s must match its skill-grid node" % id)
 			caster.stats.learned_skill_ids.append(node_id)
 			_check(SpellBook.is_learned(caster.stats, id), "%s should unlock independently from its grid node" % id)
 			for target in [selected, nearby, far]:
@@ -93,15 +93,15 @@ func _test_families() -> void:
 			visual_targets.clear()
 			seed(125)
 			var variance := randf_range(0.9, 1.1)
-			var expected := int(floor((2.0 * caster.stats.strength + 1.5 * caster.stats.level) * spell["power"] * variance))
+			var expected := int(floor((2.0 * caster.stats.get_magic_power() + 1.5 * caster.stats.level) * spell["power"] * variance))
 			seed(125)
 			caster._execute_action()
 			_check(selected.stats.current_hp == 10000 - expected, "%s damage must use its tier power" % id)
 			var is_area: bool = index % 2 == 1
 			_check((nearby.stats.current_hp < 10000) == is_area and far.stats.current_hp == 10000, "%s must use the five-unit area boundary" % id)
-			_check(caster.stats.current_mp == 101 - costs[index], "%s must charge and refund MP once" % id)
+			_check(caster.stats.current_mp == 100 - costs[index], "%s must charge MP once" % id)
 			_check(visual_targets.size() == (2 if is_area else 1) and selected in visual_targets, "%s should render an effect for every target" % id)
-	_check(SpellBook.SPELLS.size() == 28, "All 28 offensive spells should be present")
+	_check(SpellBook.SPELLS.filter(func(spell): return spell["effect"] == &"damage").size() == 28, "All 28 offensive spells should be present")
 	_test_affinities(casters)
 
 func _test_affinities(casters: Dictionary) -> void:
@@ -119,7 +119,7 @@ func _test_affinities(casters: Dictionary) -> void:
 		caster.start_charge("magic:" + String(id), selected, spell["charge_time"])
 		caster._execute_action()
 		if family["element"] == &"":
-			_check(selected.stats.current_hp < 10000 and caster.stats.current_mp == 95, "Astra must bypass elemental immunities")
+			_check(selected.stats.current_hp < 10000 and caster.stats.current_mp == 94, "Astra must bypass elemental immunities")
 		else:
 			_check(selected.stats.current_hp == 10000 and caster.stats.current_mp == 94, "%s must respect its element's immunity" % id)
 	var neutral: Dictionary[StringName, int] = {}
@@ -176,7 +176,7 @@ func _test_large_menus() -> void:
 	caster.tactics[0].enabled = true
 	caster.tactics[0].condition = Tactic.Condition.ENEMY_CLOSEST
 	var result := TacticsEngine.evaluate(caster, caster.tactics, game.party, game.enemies, caster, game.items)
-	_check(result.get("action") == "magic:astrom" and result.get("charge_time") == 3.0, "Tactics should use the selected area's shared charge time")
+	_check(result.get("action") == "magic:astrom" and result.get("charge_time") == 4.0, "Tactics should use the selected area's shared charge time")
 	_check(caster.stats.select_job(2, &"green_mage") == CharacterStats.JobResult.OK, "A second magic school should be selectable")
 	caster.stats.learned_skill_ids.append(&"2_green_mage_spell_terrom")
 	_check(SpellBook.is_learned(caster.stats, &"terrom"), "High-tier secondary-job spells should not require earlier levels")

@@ -41,6 +41,13 @@ static func _is_healing_action(action: String) -> bool:
 static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party: Array[PlayerCharacter], enemies: Array[Enemy], leader: PlayerCharacter) -> Array[Node3D]:
 	var candidates: Array[Node3D] = []
 
+	if Tactic.WEAKNESS_ELEMENTS.has(tactic.condition):
+		var element: StringName = Tactic.WEAKNESS_ELEMENTS[tactic.condition]
+		for enemy in _alive_enemies(enemies):
+			if enemy.affinities.get(element, CombatDamage.Affinity.NEUTRAL) == CombatDamage.Affinity.WEAK:
+				candidates.append(enemy)
+		return candidates
+
 	match tactic.condition:
 		Tactic.Condition.ENEMY_ANY:
 			# All alive enemies, shuffled
@@ -56,10 +63,24 @@ static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party
 
 		Tactic.Condition.ENEMY_LEADER_TARGET:
 			if leader and is_instance_valid(leader):
-				var leader_target = leader.charge_target
-				if leader_target and is_instance_valid(leader_target) and leader_target is Enemy:
+				var leader_target := leader.last_enemy_target
+				if is_instance_valid(leader_target):
 					if leader_target.state != Enemy.State.DEAD:
 						candidates.append(leader_target)
+
+		Tactic.Condition.ENEMY_HP_LT_50:
+			for enemy in _alive_enemies(enemies):
+				if enemy.stats.current_hp * 2 < enemy.stats.max_hp:
+					candidates.append(enemy)
+			candidates.sort_custom(func(a, b): return float(a.stats.current_hp) / a.stats.max_hp < float(b.stats.current_hp) / b.stats.max_hp)
+
+		Tactic.Condition.ENEMY_CLUSTERED:
+			var alive := _alive_enemies(enemies)
+			for enemy in alive:
+				for other in alive:
+					if other != enemy and enemy.global_position.distance_to(other.global_position) <= SpellBook.AREA_RADIUS:
+						candidates.append(enemy)
+						break
 
 		Tactic.Condition.ALLY_KO:
 			for member in party:
@@ -143,7 +164,7 @@ static func _check_spell(spell_id: StringName, target: Node3D, character: Player
 static func _alive_enemies(enemies: Array[Enemy]) -> Array[Enemy]:
 	var alive: Array[Enemy] = []
 	for enemy in enemies:
-		if is_instance_valid(enemy) and enemy.state != Enemy.State.DEAD:
+		if is_instance_valid(enemy) and enemy.state != Enemy.State.DEAD and enemy.stats != null and enemy.stats.is_alive():
 			alive.append(enemy)
 	return alive
 

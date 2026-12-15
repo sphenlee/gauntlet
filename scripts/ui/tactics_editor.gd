@@ -6,8 +6,6 @@ signal editor_closed
 enum Column { TOGGLE, CONDITION, ACTION }
 enum EditorState { GRID, CONDITION_PICKER, ACTION_PICKER }
 
-const MAX_VISIBLE_OPTIONS := 5
-
 var party: Array[PlayerCharacter] = []
 var character_index: int = 0
 var cursor_row: int = 0
@@ -19,6 +17,7 @@ var action_picker_choices: Array[Dictionary] = []
 var grid_container: VBoxContainer
 var header_label: Label
 var picker_panel: PanelContainer
+var picker_scroll: ScrollContainer
 var picker_list: VBoxContainer
 var picker_title: Label
 
@@ -34,6 +33,32 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	header_label.add_theme_font_size_override("font_size", 32)
 	header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vbox.add_child(header_label)
+
+	var content = HBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_vbox.add_child(content)
+
+	var grid_vbox = VBoxContainer.new()
+	grid_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(grid_vbox)
+
+	picker_panel = PanelContainer.new()
+	picker_panel.visible = false
+	picker_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var picker_vbox = VBoxContainer.new()
+	picker_panel.add_child(picker_vbox)
+	picker_title = Label.new()
+	picker_title.add_theme_font_size_override("font_size", 24)
+	picker_vbox.add_child(picker_title)
+	picker_scroll = ScrollContainer.new()
+	picker_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	picker_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	picker_scroll.resized.connect(_on_picker_resized)
+	picker_vbox.add_child(picker_scroll)
+	picker_list = VBoxContainer.new()
+	picker_scroll.add_child(picker_list)
+	content.add_child(picker_panel)
 
 	# Column headers
 	var col_header = HBoxContainer.new()
@@ -54,24 +79,12 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	act_hdr.add_theme_font_size_override("font_size", 20)
 	act_hdr.custom_minimum_size = Vector2(240, 0)
 	col_header.add_child(act_hdr)
-	main_vbox.add_child(col_header)
+	grid_vbox.add_child(col_header)
 
 	# Grid
 	grid_container = VBoxContainer.new()
 	grid_container.add_theme_constant_override("separation", 2)
-	main_vbox.add_child(grid_container)
-
-	# Picker panel (for condition/action submenus)
-	picker_panel = PanelContainer.new()
-	picker_panel.visible = false
-	var picker_vbox = VBoxContainer.new()
-	picker_panel.add_child(picker_vbox)
-	picker_title = Label.new()
-	picker_title.add_theme_font_size_override("font_size", 24)
-	picker_vbox.add_child(picker_title)
-	picker_list = VBoxContainer.new()
-	picker_vbox.add_child(picker_list)
-	main_vbox.add_child(picker_panel)
+	grid_vbox.add_child(grid_container)
 
 	visible = false
 
@@ -209,7 +222,6 @@ func _open_picker(title: String, options: Array) -> void:
 func _update_picker_cursor() -> void:
 	for i in range(picker_list.get_child_count()):
 		var label = picker_list.get_child(i) as Label
-		label.visible = i >= maxi(0, picker_index - MAX_VISIBLE_OPTIONS + 1) and i < maxi(MAX_VISIBLE_OPTIONS, picker_index + 1)
 		var text = label.text.trim_prefix("> ")
 		if i == picker_index:
 			label.text = "> " + text
@@ -217,6 +229,15 @@ func _update_picker_cursor() -> void:
 		else:
 			label.text = text
 			label.remove_theme_color_override("font_color")
+	_ensure_picker_selection_visible.call_deferred()
+
+func _ensure_picker_selection_visible() -> void:
+	if picker_panel.visible and picker_index < picker_list.get_child_count():
+		picker_scroll.ensure_control_visible(picker_list.get_child(picker_index))
+
+func _on_picker_resized() -> void:
+	await get_tree().process_frame
+	_ensure_picker_selection_visible.call_deferred()
 
 func _close_picker() -> void:
 	picker_panel.visible = false

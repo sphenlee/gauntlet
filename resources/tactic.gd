@@ -10,6 +10,14 @@ enum Condition {
 	ALLY_HP_LT_75,
 	ALLY_HP_LT_50,
 	ALLY_ANY,
+	ENEMY_WEAK_TO_EARTH,
+	ENEMY_WEAK_TO_WATER,
+	ENEMY_WEAK_TO_LIGHTNING,
+	ENEMY_WEAK_TO_FIRE,
+	ENEMY_WEAK_TO_AIR,
+	ENEMY_WEAK_TO_ICE,
+	ENEMY_HP_LT_50,
+	ENEMY_CLUSTERED,
 }
 
 enum Action {
@@ -23,6 +31,14 @@ enum Action {
 }
 
 const LEGACY_FIRE_SPELL_ID := &"pyre"
+const WEAKNESS_ELEMENTS := {
+	Condition.ENEMY_WEAK_TO_EARTH: &"earth",
+	Condition.ENEMY_WEAK_TO_WATER: &"water",
+	Condition.ENEMY_WEAK_TO_LIGHTNING: &"lightning",
+	Condition.ENEMY_WEAK_TO_FIRE: &"fire",
+	Condition.ENEMY_WEAK_TO_AIR: &"air",
+	Condition.ENEMY_WEAK_TO_ICE: &"ice",
+}
 
 @export var enabled: bool = false
 @export var condition: Condition = Condition.NONE
@@ -67,11 +83,15 @@ static func action_choices(stats: CharacterStats) -> Array[Dictionary]:
 	return choices
 
 static func condition_name(cond: Condition) -> String:
+	if WEAKNESS_ELEMENTS.has(cond):
+		return "Enemy - Weak to %s" % String(WEAKNESS_ELEMENTS[cond]).capitalize()
 	match cond:
 		Condition.NONE: return "-"
 		Condition.ENEMY_ANY: return "Enemy - Any"
 		Condition.ENEMY_CLOSEST: return "Enemy - Closest"
 		Condition.ENEMY_LEADER_TARGET: return "Enemy - Leader Target"
+		Condition.ENEMY_HP_LT_50: return "Enemy - HP < 50%"
+		Condition.ENEMY_CLUSTERED: return "Enemy - Group of 2+"
 		Condition.ALLY_KO: return "Ally - KO"
 		Condition.ALLY_HP_LT_75: return "Ally - HP < 75%"
 		Condition.ALLY_HP_LT_50: return "Ally - HP < 50%"
@@ -90,7 +110,7 @@ static func action_name(act: Action) -> String:
 	return "?"
 
 static func condition_is_enemy(cond: Condition) -> bool:
-	return cond in [Condition.ENEMY_ANY, Condition.ENEMY_CLOSEST, Condition.ENEMY_LEADER_TARGET]
+	return cond in [Condition.ENEMY_ANY, Condition.ENEMY_CLOSEST, Condition.ENEMY_LEADER_TARGET, Condition.ENEMY_HP_LT_50, Condition.ENEMY_CLUSTERED] or WEAKNESS_ELEMENTS.has(cond)
 
 static func condition_is_ally(cond: Condition) -> bool:
 	return cond in [Condition.ALLY_KO, Condition.ALLY_HP_LT_75, Condition.ALLY_HP_LT_50, Condition.ALLY_ANY]
@@ -111,6 +131,14 @@ static func all_conditions() -> Array[Condition]:
 		Condition.ENEMY_ANY,
 		Condition.ENEMY_CLOSEST,
 		Condition.ENEMY_LEADER_TARGET,
+		Condition.ENEMY_HP_LT_50,
+		Condition.ENEMY_CLUSTERED,
+		Condition.ENEMY_WEAK_TO_EARTH,
+		Condition.ENEMY_WEAK_TO_WATER,
+		Condition.ENEMY_WEAK_TO_LIGHTNING,
+		Condition.ENEMY_WEAK_TO_FIRE,
+		Condition.ENEMY_WEAK_TO_AIR,
+		Condition.ENEMY_WEAK_TO_ICE,
 		Condition.ALLY_KO,
 		Condition.ALLY_HP_LT_75,
 		Condition.ALLY_HP_LT_50,

@@ -18,27 +18,29 @@ Characters start without spells, including the character named Mage. Job spells
 are learned through the skill grid; Pyre is learned through the Red Mage grid.
 Higher-level spell nodes have no separate prerequisite requiring earlier spell
 levels; the normal grid-adjacency and SP rules apply.
-The six elemental spell families and non-elemental Astra family are playable;
-healing and status effects are planned for a later phase. Select Magic, then a
-school and a learned spell. An unlearned or unaffordable spell cannot be cast.
+The six elemental spell families, non-elemental Astra family, healing and
+status spells are playable. Select Magic, then a school and a learned spell.
+An unlearned or unaffordable spell cannot be cast.
 Manual spell selection requires a target in range; tactics can approach an
 out-of-range target while charging. A spell is cancelled without spending MP if
 its selected target becomes invalid or the caster no longer has enough MP.
-Magic damage uses STR. Magic-strength bonuses from a job apply only to spells
-of that job's school; they do not increase STR for unrelated actions.
+Magic damage uses MAG rather than STR. Magic-strength nodes from either job
+increase MAG for damage spells of every school; they do not affect weapon
+attacks or fixed-percentage healing.
 
-Living characters gradually restore MP during and outside combat. A spell that
-actually damages an enemy or restores an ally's HP also refunds MP once per cast,
-not per target. Spells that do no damage or effective healing, status-only
-spells, weapon attacks and items do not receive this refund. MP restoration
-never exceeds maximum MP and pauses while the game is paused or the character
-is KO. Rates are provisional; see [playtesting defaults](./playtesting-defaults.md).
+MP is refilled when entering a new arena. There is no passive MP regeneration or
+spell refund. A weapon attack that deals damage restores 2 MP to its user, up to
+their maximum; ineffective attacks and items do not restore MP. Level-ups restore
+HP but do not refill MP during an encounter. Spell costs and timings are
+provisional; see [playtesting defaults](./playtesting-defaults.md).
 
 Reapplying Shell, Darkness or Sleep refreshes its duration to 30 seconds; their
 effects do not stack. Status timers pause while the game is paused.
 Beneficial status effects are removed when a character is KO'd and are not
 restored on revival. All status effects are cleared when the party enters the
-next arena.
+next arena. Tactics skip an already-affected target, while manual casts can
+refresh an effect. The party HUD shows Shell as `SH`; enemy info shows
+Darkness and Sleep as `BL` and `SL`.
 
 Green Magic
 -----------
@@ -48,7 +50,7 @@ Green magic is earth and water elemental, with healing and protective spells.
 * Terra/Terris/Terara/Terrom: earth element damage
 * Aqua/Aquis/Aquara/Aquom: water element damage
 * Cure/Curara/Curom: restore health (25%, 50% and 100% - all levels are single target)
-* Shell: increase defense by 1.5x for 30s
+* Shell: increase defense by 1.5x for 30s (damage after defense is rounded down)
 * Arise: restore KO character to 25% health
 
 Green Magic Infusions increase damage spell power, but do not affect the fixed

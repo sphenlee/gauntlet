@@ -74,7 +74,10 @@ func _test_menu_and_navigation() -> void:
 	_check(game.skill_grid.visible and not game.main_menu.visible, "Skills should replace the main menu")
 	_check(game.skill_grid.header.text.contains("Hero") and game.skill_grid.header.text.contains("SP 5"), "Grid should show character and SP")
 	_check(game.skill_grid.header.text.contains("Jobs: None / None"), "Grid should show unselected jobs")
+	_check(game.skill_grid.details.text.contains("MAG 10.00"), "Grid should display the character's MAG")
 	var stats := game.party[0].stats
+	_check(game.party[1].stats.magic == 10 and game.party[2].stats.magic == 15, "Mage should start with more MAG than the other characters")
+	_check(stats.growth_mag == 2 and game.party[1].stats.growth_mag == 1 and game.party[2].stats.growth_mag == 4, "Each character should have the intended MAG growth")
 	stats.primary_job = &"archer"
 	game.skill_grid._refresh()
 	_check(game.skill_grid.header.text.contains("Jobs: Archer / None"), "Grid should show the selected primary job")
@@ -83,6 +86,19 @@ func _test_menu_and_navigation() -> void:
 	_check(game.skill_grid.header.text.contains("Jobs: Archer / Knight"), "Grid should show both selected jobs")
 	stats.primary_job = &""
 	stats.secondary_job = &""
+	game.skill_grid._refresh()
+	stats.primary_job = &"green_mage"
+	var magic_node: Dictionary = {}
+	for node in SkillGrid.job_nodes(&"green_mage", 1):
+		if node["effect"] == SkillGrid.Effect.MAGIC_STRENGTH:
+			magic_node = node
+			break
+	game.skill_grid.cursor_position = magic_node["position"]
+	game.skill_grid._refresh()
+	_check(game.skill_grid.details.text.contains("MAG +2%") and game.skill_grid.details.text.contains("all damage spells"), "Magic node UI should describe the global MAG bonus")
+	_test_spell_descriptions()
+	stats.primary_job = &""
+	game.skill_grid.cursor_position = Vector2i.ZERO
 	game.skill_grid._refresh()
 	await process_frame
 	await process_frame
@@ -121,6 +137,31 @@ func _test_menu_and_navigation() -> void:
 	key.pressed = true
 	game._input(key)
 	_check(game.skill_grid.cursor_position == Vector2i.ZERO, "Arrow key should move back to the portrait")
+
+func _test_spell_descriptions() -> void:
+	var stats := game.party[0].stats
+	var cases := [
+		[&"red_mage", &"pyre", ["Tier 1", "Single enemy", "Fire damage", "MP: 6", "Cost: 2 SP"]],
+		[&"red_mage", &"pyrom", ["Tier 4", "Multiple enemies", "Fire damage", "MP: 44", "Cost: 8 SP"]],
+		[&"red_mage", &"astra", ["Tier 1", "Non-elemental damage"]],
+		[&"green_mage", &"curara", ["Tier 2", "Single living ally", "50% of maximum HP", "MP: 12"]],
+		[&"green_mage", &"arise", ["Standalone spell", "Single KO ally", "Revives with 25%", "MP: 18"]],
+		[&"green_mage", &"shell", ["Standalone spell", "defense by 1.5x", "30 seconds"]],
+		[&"blue_mage", &"darkness", ["Single enemy", "weapon attacks", "30 seconds"]],
+		[&"blue_mage", &"sleep", ["Single enemy", "until hit by a weapon attack", "30 seconds"]],
+	]
+	for test_case in cases:
+		stats.primary_job = test_case[0]
+		var found := false
+		for node in SkillGrid.job_nodes(stats.primary_job, 1):
+			if node.get("spell_id") == test_case[1]:
+				found = true
+				game.skill_grid.cursor_position = node["position"]
+				game.skill_grid._refresh()
+				for text in test_case[2]:
+					_check(game.skill_grid.details.text.contains(text), "%s description must contain %s" % [test_case[1], text])
+				break
+		_check(found, "Spell node %s must exist" % test_case[1])
 
 func _test_purchases_and_inventory() -> void:
 	for index in range(game.party.size()):
@@ -207,7 +248,7 @@ func _test_tactics_and_return() -> void:
 	_check(result.get("action") == "attack", "Unlocked tactics rows must be evaluated")
 	_press(&"action_cancel")
 	_check(game.game_state == GameManager.GameState.NORMAL and not paused, "Closing tactics should resume play")
-	game._advance_level()
+	game._advance_stage()
 	_check(game.items["revive"]["max"] == 4 and game.items["revive"]["count"] == 4, "Arena replenishment must use upgraded capacity")
 	_check(game.items["potion"]["count"] == 4 and game.items["hi_potion"]["count"] == 2, "Replenishment should use each upgraded item maximum")
 	game.items["revive"]["count"] = 0

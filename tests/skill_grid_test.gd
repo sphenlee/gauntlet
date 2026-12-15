@@ -159,8 +159,8 @@ func _test_level_progression() -> void:
 	var experience := int(50.0 * pow(1.0, 1.5)) + int(50.0 * pow(2.0, 1.5)) + int(50.0 * pow(3.0, 1.5)) + 17
 	_check(stats.gain_exp(experience), "Large EXP award should report a level-up")
 	_check(stats.level == 4 and stats.experience == 17 and stats.skill_points == 20, "Every gained level should award SP and preserve remaining EXP")
-	_check(stats.max_hp == 130 and stats.current_hp == 130 and stats.max_mp == 59 and stats.current_mp == 59, "Every gained level should apply growth and restore HP/MP")
-	_check(stats.strength == 16 and stats.defense == 11 and stats.agility == 11 and stats.luck == 8, "Each gained level should apply stat growth")
+	_check(stats.max_hp == 130 and stats.current_hp == 130 and stats.max_mp == 59 and stats.current_mp == 1, "Every gained level should apply growth and restore HP without refilling MP")
+	_check(stats.strength == 16 and stats.magic == 16 and stats.defense == 11 and stats.agility == 11 and stats.luck == 8, "Each gained level should apply stat growth")
 	_check(not stats.gain_exp(1) and stats.skill_points == 20, "EXP below the next threshold must not award SP")
 
 func _test_job_selection() -> void:
@@ -184,6 +184,8 @@ func _test_job_selection() -> void:
 		mapped_stats.level = 5
 		_check(mapped_stats.select_job(1, job["id"]) == CharacterStats.JobResult.OK, "Every job should be selectable as a primary job")
 		_check(mapped_stats.weapon_name == job["weapon"] and mapped_stats.weapon_pow == job["pow"] and mapped_stats.weapon_range == job["range"], "Primary job should apply its complete weapon mapping")
+		_check(mapped_stats.get_magic_power() == 10.0 + job["magic"], "Primary job should apply its MAG bonus")
+		_check(job["magic"] == (5 if job["id"] in [&"green_mage", &"blue_mage", &"red_mage"] else 0), "Mage jobs should give more MAG than weapon jobs")
 
 func _test_job_skill_effects() -> void:
 	var stats := CharacterStats.new()
@@ -220,7 +222,7 @@ func _test_job_skill_effects() -> void:
 		else:
 			_check(node["id"] in stats.learned_skill_ids, "All secondary non-slot nodes should remain reachable")
 	_check(stats.infusion_slot_count() == 5, "Learned slot nodes should cap the primary weapon at five")
-	_check(stats.magic_strength_bonus(&"green_mage") == 16, "Job-specific magic strength should accumulate from learned nodes")
+	_check(stats.magic_strength_bonus() == 16, "Magic strength should accumulate from learned nodes")
 	_check(stats.get_weapon_power() == 5, "Secondary weapon-power nodes should improve primary weapon POW")
 	_check(stats.skill_points < 10000, "Learning job skills should spend their configured SP costs")
 	var blocked_slot: Dictionary = {}
@@ -231,3 +233,9 @@ func _test_job_skill_effects() -> void:
 	var remaining_sp := stats.skill_points
 	_check(stats.learn_skill(blocked_slot["id"]) == CharacterStats.SkillResult.INFUSION_SLOTS_FULL, "Slot purchase at the cap should be rejected explicitly")
 	_check(stats.skill_points == remaining_sp, "Blocked slot purchase must not spend SP")
+	var dual_mage := CharacterStats.new()
+	dual_mage.level = 20
+	dual_mage.select_job(1, &"green_mage")
+	dual_mage.select_job(2, &"red_mage")
+	dual_mage.learned_skill_ids.assign([&"1_green_mage_magic_1", &"2_red_mage_magic_1"])
+	_check(dual_mage.magic_strength_bonus() == 4 and is_equal_approx(dual_mage.get_magic_power(), 20.8), "Both jobs' MAG and magic nodes should stack")

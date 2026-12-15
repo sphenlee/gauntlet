@@ -32,10 +32,10 @@ func refresh() -> void:
 		var result := saves.read_slot(slot)
 		var description := "Empty - new game"
 		if result["ok"]:
-			var levels: Array[String] = []
+			var character_levels: Array[String] = []
 			for character in result["characters"]:
-				levels.append(str(character["stats"].level))
-			description = "Arena %d  |  Levels %s" % [result["arena"], "/".join(levels)]
+				character_levels.append(str(character["stats"].level))
+			description = "Arena %d  |  Character levels %s" % [result["arena"], "/".join(character_levels)]
 		elif not result.get("empty", false):
 			description = "Invalid or unreadable - select for details"
 		lines.append("%s %02d. %s" % [">" if slot == selected else " ", slot, description])

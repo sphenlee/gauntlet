@@ -10,29 +10,29 @@ const NEIGHBOR_OFFSETS: Array[Vector2i] = [
 ]
 
 const JOBS: Array[Dictionary] = [
-	{"id": &"knight", "name": "Knight", "weapon": "One-handed sword", "pow": 12, "range": 2.5},
-	{"id": &"two_handed_sword", "name": "Two-handed sword", "weapon": "Two-handed sword", "pow": 16, "range": 3.0},
-	{"id": &"archer", "name": "Archer", "weapon": "Bow", "pow": 9, "range": 12.0},
-	{"id": &"green_mage", "name": "Green Mage", "weapon": "Rod", "pow": 4, "range": 2.5},
-	{"id": &"blue_mage", "name": "Blue Mage", "weapon": "Orb", "pow": 3, "range": 2.5},
-	{"id": &"red_mage", "name": "Red Mage", "weapon": "Staff", "pow": 7, "range": 2.5},
+	{"id": &"knight", "name": "Knight", "weapon": "One-handed sword", "pow": 12, "range": 2.5, "magic": 0},
+	{"id": &"two_handed_sword", "name": "Two-handed sword", "weapon": "Two-handed sword", "pow": 16, "range": 3.0, "magic": 0},
+	{"id": &"archer", "name": "Archer", "weapon": "Bow", "pow": 9, "range": 12.0, "magic": 0},
+	{"id": &"green_mage", "name": "Green Mage", "weapon": "Rod", "pow": 4, "range": 2.5, "magic": 5},
+	{"id": &"blue_mage", "name": "Blue Mage", "weapon": "Orb", "pow": 3, "range": 2.5, "magic": 5},
+	{"id": &"red_mage", "name": "Red Mage", "weapon": "Staff", "pow": 7, "range": 2.5, "magic": 5},
 ]
 
 const SPELLS: Dictionary = {
 	&"green_mage": [
-		[&"terra", 2], [&"terris", 3], [&"terara", 4], [&"terrom", 5],
-		[&"aqua", 2], [&"aquis", 3], [&"aquara", 4], [&"aquom", 5],
-		[&"cure", 2], [&"curara", 3], [&"curom", 5], [&"shell", 3], [&"arise", 4],
+		[&"terra", 2], [&"terris", 4], [&"terara", 4], [&"terrom", 8],
+		[&"aqua", 2], [&"aquis", 4], [&"aquara", 4], [&"aquom", 8],
+		[&"cure", 2], [&"curara", 4], [&"curom", 8], [&"shell", 3], [&"arise", 4],
 	],
 	&"blue_mage": [
-		[&"gale", 2], [&"galis", 3], [&"galara", 4], [&"galom", 5],
-		[&"frost", 2], [&"frostis", 3], [&"frostara", 4], [&"frostom", 5],
+		[&"gale", 2], [&"galis", 4], [&"galara", 4], [&"galom", 8],
+		[&"frost", 2], [&"frostis", 4], [&"frostara", 4], [&"frostom", 8],
 		[&"darkness", 3], [&"sleep", 4],
 	],
 	&"red_mage": [
-		[&"bolt", 2], [&"boltis", 3], [&"boltara", 4], [&"boltom", 5],
-		[&"pyre", 2], [&"pyris", 3], [&"pyrara", 4], [&"pyrom", 5],
-		[&"astra", 2], [&"astris", 3], [&"astrara", 4], [&"astrom", 5],
+		[&"bolt", 2], [&"boltis", 4], [&"boltara", 4], [&"boltom", 8],
+		[&"pyre", 2], [&"pyris", 4], [&"pyrara", 4], [&"pyrom", 8],
+		[&"astra", 2], [&"astris", 4], [&"astrara", 4], [&"astrom", 8],
 	],
 }
 

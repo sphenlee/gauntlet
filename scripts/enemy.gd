@@ -6,6 +6,8 @@ signal died(enemy: Enemy)
 signal charge_started(enemy: Enemy, target: Node3D)
 signal damage_taken(enemy: Enemy, amount: int, critical: bool)
 signal healed(enemy: Enemy, amount: int)
+signal attack_missed(enemy: Enemy, target: Node3D)
+signal ranged_attack(enemy: Enemy, target: Node3D)
 
 enum State { IDLE, CHARGING, ACTING, DEAD }
 
@@ -16,6 +18,7 @@ const DamageResolver = preload("res://resources/combat_damage.gd")
 @export var attack_range: float = 2.0
 @export var charge_duration_min: float = 1.5
 @export var charge_duration_max: float = 3.0
+@export var keep_distance: bool = false
 @export var affinities: Dictionary[StringName, int]:
 	get:
 		return _affinities.duplicate()
@@ -33,6 +36,8 @@ var acting_timer: float = 0.0
 var acting_duration: float = 0.5
 var think_timer: float = 0.0
 var think_delay: float = 1.0
+var darkness_remaining: float = 0.0
+var sleep_remaining: float = 0.0
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var party_members: Array = []
@@ -54,8 +59,17 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 
+	darkness_remaining = maxf(0.0, darkness_remaining - delta)
+	var asleep := sleep_remaining > 0.0
+	sleep_remaining = maxf(0.0, sleep_remaining - delta)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
+
+	if asleep:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		return
 
 	match state:
 		State.IDLE:
@@ -98,6 +112,13 @@ func _handle_charging(delta: float) -> void:
 			# Face target
 			var target_angle = atan2(dir.x, dir.z)
 			rotation.y = lerp_angle(rotation.y, target_angle, 0.1)
+		elif keep_distance and dist < attack_range * 0.5:
+			var dir = (global_position - charge_target.global_position).normalized()
+			dir.y = 0
+			velocity.x = dir.x * move_speed
+			velocity.z = dir.z * move_speed
+			var target_angle = atan2(-dir.x, -dir.z)
+			rotation.y = lerp_angle(rotation.y, target_angle, 0.1)
 		else:
 			velocity.x = move_toward(velocity.x, 0, move_speed)
 			velocity.z = move_toward(velocity.z, 0, move_speed)
@@ -133,9 +154,15 @@ func _execute_attack() -> void:
 	if charge_target and is_instance_valid(charge_target):
 		var dist = global_position.distance_to(charge_target.global_position)
 		if dist <= attack_range * 1.5:  # Small grace range
+			if keep_distance:
+				ranged_attack.emit(self, charge_target)
 			var damage = _calculate_damage()
 			if charge_target is PlayerCharacter:
-				charge_target.take_hit(damage, stats.roll_critical_hit())
+				var chance := 100.0 / (100.0 + maxf(0.0, charge_target.stats.agility))
+				if darkness_remaining <= 0.0 and randf() < chance:
+					charge_target.take_hit(damage, stats.roll_critical_hit())
+				else:
+					attack_missed.emit(self, charge_target)
 			elif charge_target.has_method("take_hit"):
 				charge_target.take_hit(damage)
 
@@ -160,6 +187,8 @@ func set_affinities(value: Dictionary[StringName, int]) -> bool:
 	return true
 
 func take_hit(damage: int, elements: Array[StringName] = [], critical: bool = false) -> int:
+	if state != State.DEAD and stats.is_alive():
+		sleep_remaining = 0.0
 	return _apply_combat_damage(float(damage), 1.0, elements, critical)
 
 func take_spell_hit(power: float, elements: Array[StringName] = [], critical: bool = false) -> int:
@@ -200,6 +229,8 @@ func _flash_damage() -> void:
 
 func _die() -> void:
 	state = State.DEAD
+	darkness_remaining = 0.0
+	sleep_remaining = 0.0
 	died.emit(self)
 	var tween = create_tween()
 	tween.tween_property(self, "rotation_degrees:z", -90.0, 0.5)

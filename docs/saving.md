@@ -6,6 +6,7 @@ The game saves automatically when a new game starts and after entering each
 new arena. It does not save when you exit, change skills or tactics, use items,
 or make other changes during an arena. Loading restarts the encounter from its
 checkpoint; enemy damage, positions, action charges and targeting are not saved.
+Temporary status effects are not saved and are cleared at arena entry or load.
 After game over, the previous checkpoint remains on disk until another arena
 is entered.
 
@@ -27,7 +28,7 @@ the previous checkpoint is retained.
 
 JSON keys and IDs are case-sensitive. Each file contains:
 
-- `version`: format version; currently `1`.
+- `version`: format version; currently `2`. Version 1 saves are migrated on load.
 - `arena`: positive arena number.
 - `leader`: `hero`, `warrior`, or `mage`; the leader must have positive HP.
 - `characters`: exactly three entries, in `hero`, `warrior`, `mage` order.
@@ -41,20 +42,22 @@ Each character entry contains:
 
 - `id`, `level`, `experience`, and `skill_points`. Experience must be below
   the amount needed for the next level.
-- `base_stats`: `max_hp`, `max_mp`, `strength`, `defense`, `agility`, `luck`.
+- `base_stats`: `max_hp`, `max_mp`, `strength`, `magic`, `defense`, `agility`, `luck`.
   These are **level-adjusted stats before skill-node bonuses**. Changing
   `level` alone does not recalculate them. The game adds the effects of
   learned stat nodes when loading.
-- `growth`: `growth_hp`, `growth_mp`, `growth_str`, `growth_def`,
+- `growth`: `growth_hp`, `growth_mp`, `growth_str`, `growth_mag`, `growth_def`,
   `growth_agl`, `growth_lck`; these increments apply to future level-ups.
 - `current_hp`, `current_mp`: checkpoint values, no greater than the
   corresponding derived maximum. Zero HP means the character is KO.
-- `mp_regen_progress`: fractional progress toward the next MP, from 0 inclusive
-  to 1 exclusive. Older saves without this field load with zero progress.
+- Legacy `mp_regen_progress`, if present, must be from 0 inclusive to 1
+  exclusive; it is ignored because passive MP regeneration has been removed.
+  New checkpoints omit it.
 - `primary_job`, `secondary_job`: empty strings or IDs `knight`,
   `two_handed_sword`, `archer`, `green_mage`, `blue_mage`, `red_mage`.
   A primary job requires level 5; a different secondary requires level 20.
-  The primary job determines the weapon.
+  The primary job determines the weapon. Each mage job adds 5 MAG; the bonus is
+  derived from the job, not included in `base_stats.magic`.
 - `learned_nodes`: an array of unique skill-node IDs. IDs and their effects
   are defined in [skill_grid.gd](../resources/skill_grid.gd). Core IDs include
   `hp_1`, `str_1`, `tactic_1`, and `potion_capacity`. Job IDs use
@@ -68,7 +71,9 @@ Each character entry contains:
   tactic nodes, and at most ten. Extra configured rows are retained.
 
 Valid tactic conditions are `none`, `enemy_any`, `enemy_closest`,
-`enemy_leader_target`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
+`enemy_leader_target`, `enemy_weak_to_earth`, `enemy_weak_to_water`,
+`enemy_weak_to_lightning`, `enemy_weak_to_fire`, `enemy_weak_to_air`,
+`enemy_weak_to_ice`, `enemy_hp_lt_50`, `enemy_clustered`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
 `ally_any`. Actions are `none`, `attack`, `item_potion`, `item_hi_potion`,
 `item_revive`, and `spell_<id>` for any spell defined in the spell catalog,
 for example `spell_pyre`. The retired prototype action `spell_fire` is
@@ -80,5 +85,8 @@ learned and affordable.
 Item maximums, tactic-row capacity, weapon power bonuses, spell unlocks and
 infusion slot counts are derived from learned nodes; do not add them as
 separate save fields. Item counts must not exceed the derived maximum.
+For version 1 saves lacking MAG fields, MAG is reconstructed from the
+character's starting MAG and default growth for its saved level; subsequent
+checkpoints use version 2. Reconstructed MAG is capped at 1,000,000.
 The game validates all fields before changing live state. Future magic and
 infusion inventory features will extend this versioned format when implemented.

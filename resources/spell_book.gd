@@ -10,8 +10,18 @@ const FAMILIES: Array[Dictionary] = [
 	{"school": &"blue_mage", "element": &"air", "names": ["Gale", "Galis", "Galara", "Galom"]},
 	{"school": &"blue_mage", "element": &"ice", "names": ["Frost", "Frostis", "Frostara", "Frostom"]},
 ]
-const MP_COSTS := [6, 10, 12, 18]
-const CHARGE_TIMES := [2.0, 2.5, 2.5, 3.0]
+const MP_COSTS := [6, 12, 24, 44]
+const CHARGE_TIMES := [1.25, 2.0, 3.0, 4.0]
+const AREA_RADIUS := 5.0
+const SUPPORT_SPELLS: Array[Dictionary] = [
+	{"id": &"cure", "name": "Cure", "school": &"green_mage", "level": 1, "target": &"ally", "effect": &"heal", "heal_fraction": 0.25, "mp_cost": 6, "charge_time": 2.0},
+	{"id": &"curara", "name": "Curara", "school": &"green_mage", "level": 2, "target": &"ally", "effect": &"heal", "heal_fraction": 0.5, "mp_cost": 12, "charge_time": 2.5},
+	{"id": &"curom", "name": "Curom", "school": &"green_mage", "level": 3, "target": &"ally", "effect": &"heal", "heal_fraction": 1.0, "mp_cost": 24, "charge_time": 3.0},
+	{"id": &"shell", "name": "Shell", "school": &"green_mage", "target": &"ally", "effect": &"shell", "mp_cost": 10, "charge_time": 2.0},
+	{"id": &"arise", "name": "Arise", "school": &"green_mage", "target": &"ko_ally", "effect": &"revive", "heal_fraction": 0.25, "mp_cost": 18, "charge_time": 3.0},
+	{"id": &"darkness", "name": "Darkness", "school": &"blue_mage", "target": &"enemy", "effect": &"darkness", "mp_cost": 10, "charge_time": 2.0},
+	{"id": &"sleep", "name": "Sleep", "school": &"blue_mage", "target": &"enemy", "effect": &"sleep", "mp_cost": 12, "charge_time": 2.5},
+]
 static var SPELLS: Array[Dictionary] = _build_spells()
 
 static func _build_spells() -> Array[Dictionary]:
@@ -27,6 +37,11 @@ static func _build_spells() -> Array[Dictionary]:
 				"mp_cost": MP_COSTS[index], "charge_time": CHARGE_TIMES[index],
 				"element": family["element"], "power": 1.0 if index < 2 else 1.75,
 			})
+	for definition in SUPPORT_SPELLS:
+		var spell := definition.duplicate()
+		spell["range"] = 12.0
+		spell["element"] = &""
+		spells.append(spell)
 	return spells
 
 static func definition(spell_id: StringName) -> Dictionary:
@@ -58,11 +73,21 @@ static func valid_target(spell: Dictionary, target: Node3D, require_effect: bool
 		return false
 	match spell.get("target", &""):
 		&"enemy", &"all_enemies":
-			return target is Enemy and target.state != Enemy.State.DEAD and target.stats.is_alive()
+			if not target is Enemy or target.state == Enemy.State.DEAD or not target.stats.is_alive():
+				return false
+			if require_effect and spell.get("effect") == &"darkness":
+				return target.darkness_remaining <= 0.0
+			if require_effect and spell.get("effect") == &"sleep":
+				return target.sleep_remaining <= 0.0
+			return true
 		&"ally":
 			if not target is PlayerCharacter or target.state == PlayerCharacter.State.DEAD or not target.stats.is_alive():
 				return false
-			return not require_effect or spell.get("effect") != &"heal" or target.stats.current_hp < target.stats.max_hp
+			if require_effect and spell.get("effect") == &"heal":
+				return target.stats.current_hp < target.stats.max_hp
+			if require_effect and spell.get("effect") == &"shell":
+				return target.shell_remaining <= 0.0
+			return true
 		&"ko_ally":
 			return target is PlayerCharacter and target.state == PlayerCharacter.State.DEAD
 	return false

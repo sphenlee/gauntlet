@@ -15,7 +15,7 @@ const PARTY_EQUIPMENT := {
 }
 
 var game_state: GameState = GameState.NORMAL
-var current_level: int = 1
+var current_stage: int = 1
 var party_leader_index: int = 0
 
 # Nodes
@@ -27,7 +27,7 @@ var command_menu: CommandMenu
 var character_info: CharacterInfoPanel
 var item_stock: Label
 var enemy_info: EnemyInfoPanel
-var level_label: Label
+var stage_label: Label
 var game_over_label: Label
 var game_over_timer: float = 0.0
 var game_over_delay: float = 3.0
@@ -120,6 +120,8 @@ func _create_player_character(char_name: String, color: Color) -> PlayerCharacte
 	stats.max_mp = 50
 	stats.current_mp = 50
 	stats.strength = 10
+	stats.magic = CharacterStats.MAGIC_DEFAULTS[char_name]["base"]
+	stats.growth_mag = CharacterStats.MAGIC_DEFAULTS[char_name]["growth"]
 	stats.defense = 5
 	stats.agility = 8
 	stats.luck = 5
@@ -281,23 +283,23 @@ func _build_ui() -> void:
 	canvas.add_child(enemy_info)
 	enemy_info.setup()
 
-	# Level display (top right)
-	level_label = Label.new()
-	level_label.anchor_left = 1.0
-	level_label.anchor_top = 0.0
-	level_label.anchor_right = 1.0
-	level_label.anchor_bottom = 0.0
-	level_label.offset_left = -140
-	level_label.offset_top = 20
-	level_label.offset_right = -20
-	level_label.offset_bottom = 50
-	level_label.add_theme_font_size_override("font_size", 24)
-	level_label.add_theme_color_override("font_color", Color.WHITE)
-	level_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	level_label.add_theme_constant_override("shadow_offset_x", 1)
-	level_label.add_theme_constant_override("shadow_offset_y", 1)
-	canvas.add_child(level_label)
-	_update_level_display()
+	# Stage display (top right)
+	stage_label = Label.new()
+	stage_label.anchor_left = 1.0
+	stage_label.anchor_top = 0.0
+	stage_label.anchor_right = 1.0
+	stage_label.anchor_bottom = 0.0
+	stage_label.offset_left = -140
+	stage_label.offset_top = 20
+	stage_label.offset_right = -20
+	stage_label.offset_bottom = 50
+	stage_label.add_theme_font_size_override("font_size", 24)
+	stage_label.add_theme_color_override("font_color", Color.WHITE)
+	stage_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	stage_label.add_theme_constant_override("shadow_offset_x", 1)
+	stage_label.add_theme_constant_override("shadow_offset_y", 1)
+	canvas.add_child(stage_label)
+	_update_stage_display()
 
 	# Game Over label (center)
 	game_over_label = Label.new()
@@ -325,7 +327,7 @@ func _build_ui() -> void:
 	main_menu.tactics_opened.connect(_on_tactics_opened)
 	main_menu.skills_opened.connect(_on_skills_opened)
 	canvas.add_child(main_menu)
-	main_menu.setup()
+	main_menu.setup(party)
 
 	# Tactics editor (nearly full screen)
 	tactics_editor = TacticsEditor.new()
@@ -406,21 +408,26 @@ func _spawn_enemies() -> void:
 			enemy.queue_free()
 	enemies.clear()
 
-	var enemy_count = mini(current_level, 4)  # Cap at 4 for arena size
+	var enemy_count := mini(current_stage, 4)
+	if current_stage > 4:
+		enemy_count = 2 + (current_stage - 5) % 3
+	var role_offset := 0 if current_stage <= 4 else (current_stage - 4) % 4
+	var clustered := current_stage > 1 and current_stage % 2 == 0
 
 	for i in range(enemy_count):
-		var enemy = _create_enemy(i)
+		var enemy = _create_enemy((i + role_offset) % 4)
 		enemy.add_to_group("enemies")
 		enemy.process_mode = Node.PROCESS_MODE_PAUSABLE
-		# Spread enemies around the arena
 		var angle = (TAU / enemy_count) * i + PI  # Start from north
-		var radius = arena.arena_size * 0.3
+		var radius = 2.0 if clustered else arena.arena_size * 0.3
 		enemy.position = Vector3(cos(angle) * radius, 0.5, sin(angle) * radius - 3.0)
 		enemy.party_members = party
 		enemy.died.connect(_on_enemy_died)
 		enemy.charge_started.connect(_on_enemy_charge_started)
 		enemy.damage_taken.connect(_on_enemy_damage_taken)
 		enemy.healed.connect(_on_enemy_healed)
+		enemy.attack_missed.connect(_on_enemy_attack_missed)
+		enemy.ranged_attack.connect(_on_enemy_ranged_attack)
 		enemies.append(enemy)
 		add_child(enemy)
 
@@ -428,18 +435,18 @@ func _create_enemy(index: int) -> Enemy:
 	var enemy = Enemy.new()
 
 	var stats = CharacterStats.new()
-	var enemy_names = ["Goblin", "Orc", "Skeleton", "Slime"]
-	stats.character_name = enemy_names[index % enemy_names.size()] + " Lv" + str(current_level)
-	stats.max_hp = 30 + current_level * 10
+	var enemy_names = ["Goblin", "Orc Brute", "Skeleton Archer", "Slime"]
+	stats.character_name = enemy_names[index % enemy_names.size()] + " (Stage " + str(current_stage) + ")"
+	stats.max_hp = 25 + current_stage * 15
 	stats.current_hp = stats.max_hp
 	stats.max_mp = 0
 	stats.current_mp = 0
-	stats.strength = 5 + current_level * 2
-	stats.defense = 2 + current_level
-	stats.agility = 4 + current_level
+	stats.strength = 6 + current_stage
+	stats.defense = 3 + floori((current_stage - 1) / 2.0)
+	stats.agility = 4 + current_stage
 	stats.luck = 3
-	stats.weapon_pow = 3 + current_level
-	stats.level = current_level
+	stats.weapon_pow = 3 + current_stage
+	stats.level = current_stage
 	enemy.stats = stats
 	var affinities: Dictionary[StringName, int] = {}
 	match index % enemy_names.size():
@@ -447,15 +454,30 @@ func _create_enemy(index: int) -> Enemy:
 			affinities[&"fire"] = CombatDamage.Affinity.WEAK
 			affinities[&"ice"] = CombatDamage.Affinity.RESISTANT
 		3:
-			affinities[&"lightning"] = CombatDamage.Affinity.WEAK
-			affinities[&"water"] = CombatDamage.Affinity.ABSORB
+			var element: StringName = CombatDamage.ELEMENTS.pick_random()
+			affinities[element] = [CombatDamage.Affinity.ABSORB, CombatDamage.Affinity.IMMUNE, CombatDamage.Affinity.WEAK].pick_random()
 	enemy.affinities = affinities
 
 	# Scale difficulty
-	enemy.move_speed = 3.0 + current_level * 0.3
+	enemy.move_speed = 3.0 + current_stage * 0.3
 	enemy.attack_range = 2.0
-	enemy.charge_duration_min = maxf(0.8, 2.0 - current_level * 0.15)
-	enemy.charge_duration_max = maxf(1.5, 3.5 - current_level * 0.2)
+	enemy.charge_duration_min = maxf(0.8, 2.0 - current_stage * 0.15)
+	enemy.charge_duration_max = maxf(1.5, 3.5 - current_stage * 0.2)
+	match index % enemy_names.size():
+		0:
+			enemy.move_speed *= 1.2
+			enemy.charge_duration_min *= 0.8
+			enemy.charge_duration_max *= 0.8
+		1:
+			stats.max_hp = int(stats.max_hp * 1.4)
+			stats.current_hp = stats.max_hp
+			stats.defense += 3
+			enemy.move_speed *= 0.7
+			enemy.charge_duration_min *= 1.25
+			enemy.charge_duration_max *= 1.25
+		2:
+			enemy.attack_range = 9.0
+			enemy.keep_distance = true
 
 	# Collision
 	var col = CollisionShape3D.new()
@@ -550,7 +572,7 @@ func _on_save_slot_chosen(slot: int) -> void:
 	if result["ok"]:
 		_restore_checkpoint(result)
 	elif result.get("empty", false):
-		var data := saves.capture(current_level, party_leader_index, party, items)
+		var data := saves.capture(current_stage, party_leader_index, party, items)
 		var written := saves.write_slot(slot, data)
 		if not written["ok"]:
 			save_picker.show_error(written["error"])
@@ -563,12 +585,11 @@ func _on_save_slot_chosen(slot: int) -> void:
 	_set_game_state(GameState.NORMAL)
 
 func _restore_checkpoint(checkpoint: Dictionary) -> void:
-	current_level = checkpoint["arena"]
+	current_stage = checkpoint["arena"]
 	for index in range(party.size()):
 		var member := party[index]
 		member.stats = checkpoint["characters"][index]["stats"]
 		member.tactics = checkpoint["characters"][index]["tactics"]
-		member.mp_regen_progress = checkpoint["characters"][index]["mp_regen_progress"]
 		_reset_member_for_arena(member, index)
 		member.tactic_cooldown = 0.0
 	party[party_leader_index].is_leader = false
@@ -578,7 +599,7 @@ func _restore_checkpoint(checkpoint: Dictionary) -> void:
 	_refresh_item_capacities()
 	for item_id in items:
 		items[item_id]["count"] = checkpoint["items"][item_id]
-	_update_level_display()
+	_update_stage_display()
 	_update_item_stock()
 	arena.reset_portal()
 	_spawn_enemies()
@@ -587,7 +608,7 @@ func _restore_checkpoint(checkpoint: Dictionary) -> void:
 func _save_checkpoint() -> void:
 	if active_save_slot == 0:
 		return
-	var data := saves.capture(current_level, party_leader_index, party, items)
+	var data := saves.capture(current_stage, party_leader_index, party, items)
 	var result := saves.write_slot(active_save_slot, data)
 	if not result["ok"]:
 		save_notice.text = "Autosave failed: %s" % result["error"]
@@ -596,10 +617,12 @@ func _save_checkpoint() -> void:
 		save_notice.text = ""
 
 func _reset_member_for_arena(member: PlayerCharacter, index: int) -> void:
+	member.shell_remaining = 0.0
 	member.position = Vector3(index * 2.0 - 2.0, 0.5, 5.0)
 	member.velocity = Vector3.ZERO
 	member.charge_action = ""
 	member.charge_target = null
+	member.set_last_enemy_target(null)
 	member.charge_time = 0.0
 	if member.stats.is_alive():
 		member.state = PlayerCharacter.State.IDLE
@@ -1003,6 +1026,16 @@ func _on_enemy_damage_taken(enemy: Enemy, amount: int, critical: bool) -> void:
 func _on_enemy_healed(enemy: Enemy, amount: int) -> void:
 	_spawn_floating_number("+" + str(amount), Color(0.2, 1.0, 0.3), enemy.global_position)
 
+func _on_enemy_attack_missed(_enemy: Enemy, target: Node3D) -> void:
+	if is_instance_valid(target):
+		_spawn_floating_number("MISS", Color(1.0, 0.8, 0.4), target.global_position)
+
+func _on_enemy_ranged_attack(enemy: Enemy, target: Node3D) -> void:
+	var projectile := FireProjectile.new()
+	projectile.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(projectile)
+	projectile.setup(enemy.global_position, target.global_position, Color(1.0, 0.6, 0.0))
+
 func _spawn_floating_number(text: String, color: Color, pos: Vector3, critical: bool = false) -> void:
 	var num = FloatingNumber.new()
 	num.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -1028,11 +1061,8 @@ func _spawn_arc(from_node: Node3D, to_node: Node3D, color: Color) -> void:
 	var arc = TargetArc.new()
 	arc.process_mode = Node.PROCESS_MODE_PAUSABLE
 	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Use world-space positions, arc is added to the scene root
-	var from_pos = from_node.global_position + Vector3(0, 1.0, 0)
-	var to_pos = to_node.global_position + Vector3(0, 1.0, 0)
 	add_child(arc)
-	arc.setup(from_pos, to_pos, color)
+	arc.setup(from_node, to_node, color)
 
 func _on_enemy_died(enemy: Enemy) -> void:
 	# Check if all enemies are dead
@@ -1059,14 +1089,14 @@ func _on_character_died(character: PlayerCharacter) -> void:
 				break
 
 func _on_portal_entered() -> void:
-	current_level += 1
-	_update_level_display()
-	_advance_level()
+	current_stage += 1
+	_update_stage_display()
+	_advance_stage()
 	_save_checkpoint()
 
-func _advance_level() -> void:
+func _advance_stage() -> void:
 	# Fully heal the party between arenas and award clear EXP to survivors.
-	var clear_exp = 15 * current_level
+	var clear_exp = 15 * current_stage
 	for i in range(party.size()):
 		var member := party[i]
 		if not is_instance_valid(member):
@@ -1080,6 +1110,7 @@ func _advance_level() -> void:
 			member.healed.emit(member, healed_amount)
 		if was_alive:
 			member.gain_exp(clear_exp)
+		member.stats.current_mp = member.stats.max_mp
 
 	# Replenish items
 	_refresh_item_capacities()
@@ -1093,9 +1124,9 @@ func _advance_level() -> void:
 	# Reset camera
 	camera_controller.snap_to_target()
 
-func _update_level_display() -> void:
-	if level_label:
-		level_label.text = "Level %d" % current_level
+func _update_stage_display() -> void:
+	if stage_label:
+		stage_label.text = "Stage %d" % current_stage
 
 func _game_over() -> void:
 	if is_game_over:
@@ -1107,13 +1138,12 @@ func _game_over() -> void:
 func _finish_game_over() -> void:
 	is_game_over = false
 	game_over_label.visible = false
-	current_level = 1
-	_update_level_display()
+	current_stage = 1
+	_update_stage_display()
 	for i in range(party.size()):
 		if is_instance_valid(party[i]):
 			party[i].stats.current_hp = party[i].stats.max_hp
 			party[i].stats.current_mp = party[i].stats.max_mp
-			party[i].mp_regen_progress = 0.0
 			_reset_member_for_arena(party[i], i)
 	# Replenish items
 	_refresh_item_capacities()

@@ -1,12 +1,19 @@
 class_name CharacterStats
 extends Resource
 
+const MAGIC_DEFAULTS := {
+	"Hero": {"base": 10, "growth": 2},
+	"Warrior": {"base": 10, "growth": 1},
+	"Mage": {"base": 15, "growth": 4},
+}
+
 @export var character_name: String = "Character"
 @export var max_hp: int = 100
 @export var current_hp: int = 100
 @export var max_mp: int = 50
 @export var current_mp: int = 50
 @export var strength: int = 10
+@export var magic: int = 10
 @export var defense: int = 5
 @export var agility: int = 8
 @export var luck: int = 5
@@ -30,6 +37,7 @@ enum JobResult { OK, UNKNOWN_JOB, INVALID_SLOT, LEVEL_TOO_LOW, PRIMARY_REQUIRED,
 @export var growth_hp: int = 10
 @export var growth_mp: int = 3
 @export var growth_str: int = 2
+@export var growth_mag: int = 2
 @export var growth_def: int = 2
 @export var growth_agl: int = 1
 @export var growth_lck: int = 1
@@ -69,15 +77,21 @@ func infusion_slot_count() -> int:
 				count += node["amount"]
 	return mini(count, 5)
 
-func magic_strength_bonus(job_id: StringName) -> int:
+func magic_strength_bonus() -> int:
 	var bonus_percent := 0
 	for slot in [1, 2]:
-		if _selected_job(slot) != job_id:
-			continue
 		for node in _selected_job_nodes(slot):
 			if node["effect"] == SkillGrid.Effect.MAGIC_STRENGTH and node["id"] in learned_skill_ids:
 				bonus_percent += node["amount"]
 	return bonus_percent
+
+func get_magic_power() -> float:
+	var base := magic
+	for slot in [1, 2]:
+		var job := _selected_job(slot)
+		if job != &"":
+			base += int(SkillGrid.job_definition(job)["magic"])
+	return base * (1.0 + magic_strength_bonus() / 100.0)
 
 func exp_to_next_level() -> int:
 	return int(50.0 * pow(level, 1.5))
@@ -98,12 +112,12 @@ func level_up() -> void:
 	max_hp += growth_hp
 	max_mp += growth_mp
 	strength += growth_str
+	magic += growth_mag
 	defense += growth_def
 	agility += growth_agl
 	luck += growth_lck
-	# Full heal on level up
+	# Restore HP on level up; MP is replenished at arena entry.
 	current_hp = max_hp
-	current_mp = max_mp
 
 func skill_status(id: StringName) -> SkillResult:
 	var node := _skill_node(id)

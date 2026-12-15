@@ -19,17 +19,20 @@ The arenas should be selected from a variety of shapes eg. round, square, semici
 with a variety of terrains, eg. grassy, snow, indoor castle, desert. (Currently only a square
 grassy arena is implemented.)
 
-The enemies are chosen at random, and get harder as the player progresses up the levels.
-Enemy HP, strength, defense, and speed scale with the current level. The number of enemies
-also increases with level (capped at 4 per arena). Every 10 levels there is a boss enemy
+The enemies are chosen at random, and get harder as the player progresses through the stages.
+Enemy HP, strength, defense, and speed scale with the current stage. The number of enemies
+increases early on, then varies from two to four per arena. Goblins charge quickly,
+Orc Brutes are slow and durable, Skeleton Archers fight at range, and Slimes have
+unpredictable elemental affinities. Encounters alternate clustered and spread
+formations. Every 10 stages there is a boss enemy
 which is much stronger than the normal enemies (not yet implemented). Enemies
 are various fantasy style creatures and monsters.
 
 After defeating the boss (and before starting the first arena), there is a "rest stop" arena
 where players can replenish items, and purchase new weapons, accessories and spells (not yet implemented).
 
-Between levels, the party is fully healed (including reviving any KO'd members) and all
-items are replenished to their maximum counts.
+Between stages, the party is fully healed (including reviving any KO'd members),
+MP is refilled, and all items are replenished to their maximum counts.
 
 If all three party members are defeated, the player is returned to the most recent rest stop
 arena, and fully healed, to try again.
@@ -70,7 +73,8 @@ an action.
 
 When a character or enemy begins charging an action, a coloured arc is drawn between the attacker and
 the target — blue for player characters attacking, orange for enemies, green for item usage. The arc
-fades out over 2 seconds.
+follows both combatants, appears as a ribbon with soft edges, and fades out over 2 seconds.
+It disappears early if either combatant is removed.
 
 All party members (including the leader) follow their configured tactics whenever they are idle.
 The default tactic for every character is "Enemy - Closest → Attack". Manual commands issued to
@@ -118,7 +122,7 @@ The UI contains 5 main areas.
 
  * top left is the info area; this shows info about a selected enemy when in selection mode, or choosing
    a target in command mode.
- * top right shows the current level number.
+ * top right shows the current stage number.
  * bottom left is for the command selection window which only appears in this mode (after pressing A).
    The menu supports submenus (e.g. Item opens a list of available items with counts).
  * bottom right is the character info area. This area shows one horizontal row per character with:
@@ -128,7 +132,7 @@ The UI contains 5 main areas.
      * Character's hit points (HP) — text overlaid on the bar
      * Character's mana points (MP) — text overlaid on the bar
      * The party leader's row has a blue-tinted background highlight
-     * Any status effects shown with icons (not yet implemented)
+     * Status badges, such as `SH` for Shell
  * immediately left of the character info area is the current stock and maximum for each item.
 
 Additionally:
@@ -143,6 +147,7 @@ Characters have the following stats:
 * hit point (HP)
 * mana points (MP)
 * strength (STR)
+* magic strength (MAG)
 * defense (DEF)
 * agility (AGL)
 * luck (LCK)
@@ -162,24 +167,29 @@ Experience & Levelling
 
 Characters earn EXP in two ways:
 * **Killing blow** — the character who lands the killing blow on an enemy earns
-  EXP equal to 10 x the enemy's level
+  EXP equal to 10 x the enemy's stage
 * **Arena clear bonus** — when the party advances through the portal, all alive
-  party members earn EXP equal to 15 x the arena level
+  party members earn EXP equal to 15 x the current stage
 
 EXP needed to level up: 50 x level^1.5 (e.g. level 1→2 needs 50, level 2→3 needs 141,
 level 3→4 needs 260, etc.)
 
 On level up, the character's stats increase by fixed growth rates that differ per
-character, and they are fully healed (HP and MP restored to max).
+character, and HP is restored to max. MP is not refilled by a level-up.
 
 | Stat Growth | Hero | Warrior | Mage |
 |-------------|------|---------|------|
 | HP          | +12  | +15     | +8   |
 | MP          | +4   | +2      | +8   |
 | STR         | +3   | +4      | +1   |
+| MAG         | +2   | +1      | +4   |
 | DEF         | +2   | +3      | +1   |
 | AGL         | +2   | +1      | +3   |
 | LCK         | +1   | +1      | +2   |
+
+Starting MAG is 10 for Hero and Warrior, and 15 for Mage. Each selected
+mage job adds 5 base MAG; weapon jobs add none. Magic-strength skill nodes
+increase MAG by 2% each for damage spells of every school.
 
 A "LEVEL UP!" floating number appears above the character in yellow when they level up.
 The character info panel shows each character's level next to their name and an EXP bar
@@ -230,7 +240,11 @@ with multiple elements, multiply the affinities together to obtain the total
 multiplier, applying each distinct element's affinity once even if that element
 has multiple infusions. A negative result heals instead of dealing damage.
 An enemy can absorb at most one element.
-Elemental affinities are fixed by enemy type or species.
+Elemental affinities are usually fixed by enemy type or species. Each slime
+instead absorbs, is immune to, or is weak to one randomly chosen element when
+it spawns; its other elements are neutral.
+The selected enemy's info panel shows its weaknesses, resistances, immunities,
+and absorptions; elements not listed are neutral.
 
 The elements are earth, water/aqua, lightning/thunder, fire, air/aero and ice/blizzard.
 (Some elements have slightly different names when naming spells).
@@ -299,6 +313,8 @@ Each row has 3 columns:
  2. the condition - selecting this will open a submenu to choose a condition
  3. the action - selecting will open a submenu to choose an action
 
+Condition and action choices appear to the right of the grid and scroll when needed.
+Circle returns from a choice list to the grid without changing the selection.
 Circle returns to the main menu.
 
 The tactics menu also shows the current character being edited, and the shoulder buttons
@@ -310,8 +326,13 @@ Tactics - Conditions
 Conditions are as follows:
 * Enemy - Any: triggers is any enemy is detected, selects one at random
 * Enemy - Closest: triggers if an enemy is detected, selects the closest
-* Enemy - Party Leader Target: triggers if the party leader is targetting an enemy
-    and targets the same enemy
+* Enemy - Party Leader Target: targets the last enemy selected by the current
+    party leader, until that enemy dies, leaves the arena, or the leader targets another enemy
+* Enemy - HP < 50%: targets the living enemy with the lowest HP percentage below 50%.
+* Enemy - Group of 2+: targets a living enemy with another living enemy within
+    the 5-unit area-spell radius.
+* Enemy - Weak to <element>: targets a living enemy weak to the chosen element
+    (earth, water, lightning, fire, air, or ice). If none match, the next tactic is tried.
 
 * Ally - KO: ally has 0 hp
 * Ally - HP < 75%: ally less than 75% HP
@@ -346,15 +367,14 @@ Remaining TODOs
 
 Combat & Actions
 ----------------
-* Add healing and status magic, plus infusion-granted arcane spells.
-* Status effects — buffs, debuffs, icons in character info area
+* Add infusion-granted arcane spells.
 * Character stats screen in main menu (stats on right side)
 
 Arenas & Progression
 --------------------
 * Multiple arena shapes (round, square, semicircular)
 * Multiple terrain types (grassy, snow, indoor castle, desert)
-* Boss enemies every 10 levels (much stronger than normal)
+* Boss enemies every 10 stages (much stronger than normal)
 * Rest stop arena after boss (replenish items, purchase weapons/accessories/spells)
 * Arena variety selection (random or sequential)
 

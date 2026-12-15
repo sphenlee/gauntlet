@@ -19,15 +19,19 @@ decisions. Adjust them after playtesting. The agreed rules in
 | Item capacity | 3 | +1 maximum of the specified item for the party |
 | Infusion slot | 3 | +1 primary-weapon slot, up to 5 total |
 | Job weapon power | 2 | +2% primary-weapon POW |
-| Job magic strength | 2 | +2% effective STR for that job's magic school |
+| Job magic strength | 2 | +2% MAG for damage spells of all schools |
 
-Spell-node costs are listed below. Slot and job-specific percentage bonuses
-from both jobs affect the primary weapon or the relevant school, respectively.
+Spell-node costs are listed below. Slot, weapon-power and magic-strength
+bonuses from both jobs apply to the primary weapon or all damage spells.
 Add percentages of the same kind together; for example, two +2% magic-strength
-nodes and one +10% matching magic infusion produce 114% effective STR for that
-school's damage spells. Strength Infusions and job weapon-power nodes add
-together similarly for weapon POW. Neither bonus changes the displayed base
-STR or the damage of unrelated actions.
+nodes and one +10% matching magic infusion would produce 114% effective MAG for
+that school's damage spells. Magic infusions are not yet implemented and remain
+school-specific. Strength Infusions and job weapon-power nodes add together
+similarly for weapon POW. Magic bonuses do not affect weapon attacks.
+
+Starting MAG is 10 for Hero and Warrior and 15 for Mage, with growth of 2, 1
+and 4 per level respectively. Each selected mage job adds 5 base MAG; weapon
+jobs add none. Both job bonuses apply before magic-strength node percentages.
 
 Increasing maximum HP or MP does not automatically restore the increase.
 An item-capacity increase changes that item's maximum immediately; the extra
@@ -90,16 +94,11 @@ animations together rather than treating range as just a UI label.
 
 ### MP restoration
 
-- Regenerate 0.5 MP per second while alive, including outside combat.
-- Refund 1 MP once after a spell deals actual damage to an enemy or restores
-  an ally's HP. Multiple targets do not increase the refund. No refund is
-  granted for immunity, absorption, overhealing, status-only spells, weapon
-  attacks, or items.
-- Both effects are capped at maximum MP. Regeneration pauses during game pause
-  and while KO; partial progress is not accumulated at maximum MP.
-
-Offensive spells refund MP when they damage an enemy, once per cast even when
-multiple enemies are hit. Future healing spells will use the same rule.
+- Refill MP at arena entry, after applying any arena-clear level-ups.
+- No passive regeneration or spell refunds. A weapon attack that deals damage
+  restores 2 MP to its user, capped at maximum MP.
+- Mid-arena level-ups do not restore MP. Items and ineffective attacks do not
+  restore MP.
 
 ### Offensive families
 
@@ -109,15 +108,16 @@ within 5 world units of the selected enemy.
 
 | Level | Target | Power multiplier | MP | Charge | Node SP |
 |---|---|---:|---:|---:|---:|
-| 1 | Single enemy | 1.0 | 6 | 2.0 s | 2 |
-| 2 | Enemies in radius | 1.0 | 10 | 2.5 s | 3 |
-| 3 | Single enemy | 1.75 | 12 | 2.5 s | 4 |
-| 4 | Enemies in radius | 1.75 | 18 | 3.0 s | 5 |
+| 1 | Single enemy | 1.0 | 6 | 1.25 s | 2 |
+| 2 | Enemies in radius | 1.0 | 12 | 2.0 s | 4 |
+| 3 | Single enemy | 1.75 | 24 | 3.0 s | 4 |
+| 4 | Enemies in radius | 1.75 | 44 | 4.0 s | 8 |
 
 For each target, use the following provisional damage calculation:
 
-1. `effective_str = STR * (1 + school_node_bonus + matching_infusion_bonus)`.
-2. `power = (2 * effective_str + 1.5 * caster_level) * spell_multiplier`.
+1. `effective_mag = (MAG + job_MAG_bonuses) * (1 + magic_node_bonus + matching_infusion_bonus)`.
+   The infusion bonus is planned, not yet implemented.
+2. `power = (2 * effective_mag + 1.5 * caster_level) * spell_multiplier`.
 3. Multiply power by independent random variance in `[0.9, 1.1]`, then
    subtract half the target's DEF. Clamp this pre-affinity damage to at least 1.
 4. Multiply by the target's elemental affinity, or by 1 for non-elemental
@@ -131,7 +131,7 @@ For each target, use the following provisional damage calculation:
    and absorption are unaffected. See [character stats](../gauntlet.md#character-stats)
    for the chance formula.
 
-For example, at STR 10 and level 1, the unvaried tier-1 power before defense is
+For example, at effective MAG 10 and level 1, the unvaried tier-1 power before defense is
 21.5; tier 3 is 37.625. The level 2 and 4 versions use the same respective
 power per target, although variance and defenses can make actual results
 different. Keep intermediate values fractional until the final rounding.
@@ -141,8 +141,8 @@ different. Keep intermediate values fractional until the final rounding.
 | Spell | Target/effect | MP | Charge | Node SP |
 |---|---|---:|---:|---:|
 | Cure | One living ally; 25% max HP | 6 | 2.0 s | 2 |
-| Curara | One living ally; 50% max HP | 12 | 2.5 s | 3 |
-| Curom | One living ally; 100% max HP | 24 | 3.0 s | 5 |
+| Curara | One living ally; 50% max HP | 12 | 2.5 s | 4 |
+| Curom | One living ally; 100% max HP | 24 | 3.0 s | 8 |
 | Shell | One living ally; 1.5x DEF for 30 s | 10 | 2.0 s | 3 |
 | Arise | One KO ally; revive at 25% max HP | 18 | 3.0 s | 4 |
 | Darkness | One enemy; weapon accuracy 0 for 30 s | 10 | 2.0 s | 3 |
@@ -152,8 +152,8 @@ different. Keep intermediate values fractional until the final rounding.
 
 Round percentage healing down and restore at least 1 HP for a valid target,
 never above max HP. Cure healing and Arise are not improved by Green
-Infusions. Arcane uses the damage calculation above with base STR and no
-school-node or Red/Green/Blue infusion bonus.
+Infusions. Arcane uses the damage calculation above with MAG and all learned
+magic-strength nodes, but no Red/Green/Blue infusion bonus.
 
 ### Range and resolution
 
@@ -198,11 +198,12 @@ enemy must have an affinity:
 | Goblin | None | None | None | None |
 | Orc | None | None | None | None |
 | Skeleton | Fire | Ice | None | None |
-| Slime | Lightning | None | Water | None |
+| Slime | Random, or none | None | Random, or none | Random, or none |
 
 Apply each distinct element's multiplier once and multiply them together.
-For example, Fire + Ice against the Skeleton gives `1.5 * 0.5 = 0.75`;
-Water + Lightning against the Slime gives `-1 * 1.5 = -1.5`, so it heals.
+For example, Fire + Ice against the Skeleton gives `1.5 * 0.5 = 0.75`.
+Each slime independently chooses one element and either weakness, absorption,
+or immunity at spawn; all other elements are neutral.
 
 ## Playtest checks
 

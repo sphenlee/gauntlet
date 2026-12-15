@@ -194,7 +194,7 @@ func _test_critical_hits() -> void:
 	attacker.stats.learned_skill_ids.append(&"1_red_mage_spell_pyre")
 	attacker.charge_target = enemy
 	seed(125)
-	var power := (2.0 * attacker.stats.strength + 1.5 * attacker.stats.level) * randf_range(0.9, 1.1)
+	var power := (2.0 * attacker.stats.get_magic_power() + 1.5 * attacker.stats.level) * randf_range(0.9, 1.1)
 	var spell_damage := Damage.resolve(power, enemy.stats.defense, 0.5, [&"fire"], {})
 	seed(125)
 	attacker._execute_spell(SpellBook.definition(&"pyre"))

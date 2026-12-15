@@ -63,7 +63,7 @@ class GridCanvas extends Control:
 			SkillGrid.Effect.TACTIC_SLOT: return "TACTIC +1"
 			SkillGrid.Effect.INFUSION_SLOT: return "SLOT +1"
 			SkillGrid.Effect.WEAPON_POWER: return "POW +%d%%" % node["amount"]
-			SkillGrid.Effect.MAGIC_STRENGTH: return "MAGIC +%d%%" % node["amount"]
+			SkillGrid.Effect.MAGIC_STRENGTH: return "MAG +%d%%" % node["amount"]
 			SkillGrid.Effect.SPELL: return String(node["spell_id"]).to_upper()
 			SkillGrid.Effect.ITEM_CAPACITY:
 				match node["item_id"]:
@@ -246,9 +246,9 @@ func _refresh() -> void:
 	var node := _node_at(cursor_position)
 	if job_picker_slot != 0:
 		var selected_job: Dictionary = job_choices[job_choice_index]
-		details.text = "Choose %s job\n\n%s\nWeapon: %s\nPOW %d  Range %.1f\n\nLeft/right: choose\nConfirm: permanently select\nCancel: back" % [
+		details.text = "Choose %s job\n\n%s\nWeapon: %s\nPOW %d  Range %.1f\nMAG +%d\n\nLeft/right: choose\nConfirm: permanently select\nCancel: back" % [
 			"primary" if job_picker_slot == 1 else "secondary",
-			selected_job["name"], selected_job["weapon"], selected_job["pow"], selected_job["range"],
+			selected_job["name"], selected_job["weapon"], selected_job["pow"], selected_job["range"], selected_job["magic"],
 		]
 		return
 	if node.is_empty():
@@ -257,9 +257,9 @@ func _refresh() -> void:
 			job_prompt = "\n\nConfirm here to choose your primary job at level 5."
 		elif stats.secondary_job == &"":
 			job_prompt = "\n\nConfirm here to choose a different secondary job at level 20."
-		details.text = "%s\n\nHP %d/%d   MP %d/%d\nSTR %d   DEF %d\nAGL %d   LCK %d\nWeapon: %s\nPOW %d  Range %.1f\nInfusion slots: %d\n\nThe portrait starts active. Learn adjacent skills to expand the grid.%s" % [
+		details.text = "%s\n\nHP %d/%d   MP %d/%d\nSTR %d   MAG %.2f\nDEF %d   AGL %d   LCK %d\nWeapon: %s\nPOW %d  Range %.1f\nInfusion slots: %d\n\nThe portrait starts active. Learn adjacent skills to expand the grid.%s" % [
 			stats.character_name, stats.current_hp, stats.max_hp, stats.current_mp, stats.max_mp,
-			stats.strength, stats.defense, stats.agility, stats.luck, stats.weapon_name,
+			stats.strength, stats.get_magic_power(), stats.defense, stats.agility, stats.luck, stats.weapon_name,
 			stats.get_weapon_power(), stats.weapon_range, stats.infusion_slot_count(), job_prompt,
 		]
 		return
@@ -286,9 +286,39 @@ func _refresh() -> void:
 		SkillGrid.Effect.WEAPON_POWER:
 			effect_text = "Increases primary weapon POW by %d%%." % node["amount"]
 		SkillGrid.Effect.MAGIC_STRENGTH:
-			effect_text = "Increases %s magic damage by %d%%." % [SkillGrid.job_definition(node["job_id"])["name"], node["amount"]]
+			effect_text = "Increases MAG by %d%% for all damage spells." % node["amount"]
 		SkillGrid.Effect.SPELL:
-			effect_text = "Learns %s. This ability is recorded for the magic phase." % String(node["spell_id"]).capitalize()
+			effect_text = _spell_description(node["spell_id"])
 		_:
 			effect_text = "Increases this character's stat."
 	details.text = "%s\n\n%s\n\nCost: %d SP\n%s" % [name, effect_text, node.get("cost", 0), status_text]
+
+func _spell_description(spell_id: StringName) -> String:
+	var spell := SpellBook.definition(spell_id)
+	if spell.is_empty():
+		push_error("Missing spell definition: %s" % spell_id)
+		return "Spell definition unavailable."
+	var tier := "Tier %d" % spell["level"] if spell.has("level") else "Standalone spell"
+	var target := ""
+	match spell["target"]:
+		&"enemy": target = "Single enemy"
+		&"all_enemies": target = "Multiple enemies within %.1f units of target" % SpellBook.AREA_RADIUS
+		&"ally": target = "Single living ally"
+		&"ko_ally": target = "Single KO ally"
+		_:
+			push_error("Unknown spell target: %s" % spell["target"])
+			target = "Unknown target"
+	var effect := ""
+	match spell["effect"]:
+		&"damage":
+			var element := "Non-elemental" if spell["element"] == &"" else String(spell["element"]).capitalize()
+			effect = "%s damage (%.2fx power)." % [element, spell["power"]]
+		&"heal": effect = "Restores %d%% of maximum HP." % int(spell["heal_fraction"] * 100)
+		&"revive": effect = "Revives with %d%% of maximum HP." % int(spell["heal_fraction"] * 100)
+		&"shell": effect = "Increases defense by 1.5x for %d seconds." % PlayerCharacter.STATUS_DURATION
+		&"darkness": effect = "Prevents enemy weapon attacks from hitting for %d seconds." % PlayerCharacter.STATUS_DURATION
+		&"sleep": effect = "Stops enemy actions for up to %d seconds, or until hit by a weapon attack." % PlayerCharacter.STATUS_DURATION
+		_:
+			push_error("Unknown spell effect: %s" % spell["effect"])
+			effect = "Unknown effect."
+	return "%s\nTarget: %s\n%s\nMP: %d" % [tier, target, effect, spell["mp_cost"]]

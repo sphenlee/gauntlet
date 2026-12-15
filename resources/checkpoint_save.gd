@@ -1,16 +1,24 @@
 class_name CheckpointSave
 extends RefCounted
 
-const VERSION := 1
+const VERSION := 2
 const SLOT_COUNT := 10
 const CHARACTER_IDS := ["hero", "warrior", "mage"]
-const STAT_FIELDS := ["max_hp", "max_mp", "strength", "defense", "agility", "luck"]
-const GROWTH_FIELDS := ["growth_hp", "growth_mp", "growth_str", "growth_def", "growth_agl", "growth_lck"]
+const STAT_FIELDS := ["max_hp", "max_mp", "strength", "magic", "defense", "agility", "luck"]
+const GROWTH_FIELDS := ["growth_hp", "growth_mp", "growth_str", "growth_mag", "growth_def", "growth_agl", "growth_lck"]
 const CONDITIONS := {
 	"none": Tactic.Condition.NONE,
 	"enemy_any": Tactic.Condition.ENEMY_ANY,
 	"enemy_closest": Tactic.Condition.ENEMY_CLOSEST,
 	"enemy_leader_target": Tactic.Condition.ENEMY_LEADER_TARGET,
+	"enemy_hp_lt_50": Tactic.Condition.ENEMY_HP_LT_50,
+	"enemy_clustered": Tactic.Condition.ENEMY_CLUSTERED,
+	"enemy_weak_to_earth": Tactic.Condition.ENEMY_WEAK_TO_EARTH,
+	"enemy_weak_to_water": Tactic.Condition.ENEMY_WEAK_TO_WATER,
+	"enemy_weak_to_lightning": Tactic.Condition.ENEMY_WEAK_TO_LIGHTNING,
+	"enemy_weak_to_fire": Tactic.Condition.ENEMY_WEAK_TO_FIRE,
+	"enemy_weak_to_air": Tactic.Condition.ENEMY_WEAK_TO_AIR,
+	"enemy_weak_to_ice": Tactic.Condition.ENEMY_WEAK_TO_ICE,
 	"ally_ko": Tactic.Condition.ALLY_KO,
 	"ally_hp_lt_75": Tactic.Condition.ALLY_HP_LT_75,
 	"ally_hp_lt_50": Tactic.Condition.ALLY_HP_LT_50,
@@ -76,7 +84,7 @@ func write_slot(slot: int, data: Dictionary) -> Dictionary:
 		return _error("Cannot replace %s: %s" % [path, error_string(rename_error)])
 	return {"ok": true}
 
-func capture(arena_level: int, leader_index: int, party: Array[PlayerCharacter], items: Dictionary) -> Dictionary:
+func capture(arena_stage: int, leader_index: int, party: Array[PlayerCharacter], items: Dictionary) -> Dictionary:
 	var characters: Array[Dictionary] = []
 	for index in range(party.size()):
 		var member := party[index]
@@ -108,20 +116,19 @@ func capture(arena_level: int, leader_index: int, party: Array[PlayerCharacter],
 			"id": CHARACTER_IDS[index], "level": stats.level, "experience": stats.experience,
 			"skill_points": stats.skill_points, "base_stats": base, "growth": growth,
 			"current_hp": stats.current_hp, "current_mp": stats.current_mp,
-			"mp_regen_progress": member.mp_regen_progress if stats.current_mp < stats.max_mp else 0.0,
 			"primary_job": String(stats.primary_job), "secondary_job": String(stats.secondary_job),
 			"learned_nodes": learned, "tactics": tactics,
 		})
 	var stock := {}
 	for item_id in ITEM_BASE:
 		stock[item_id] = items[item_id]["count"]
-	return {"version": VERSION, "arena": arena_level, "leader": CHARACTER_IDS[leader_index], "characters": characters, "items": stock}
+	return {"version": VERSION, "arena": arena_stage, "leader": CHARACTER_IDS[leader_index], "characters": characters, "items": stock}
 
 func validate(data: Variant) -> Dictionary:
 	if not data is Dictionary:
 		return _error("Save root must be an object")
-	if not _integer_in(data.get("version"), VERSION, VERSION):
-		return _error("version must be %d" % VERSION)
+	if not _integer_in(data.get("version"), 1, VERSION):
+		return _error("version must be between 1 and %d" % VERSION)
 	if not _integer_in(data.get("arena"), 1, MAX_NUMBER):
 		return _error("arena must be a positive integer")
 	if not data.get("leader") is String or data["leader"] not in CHARACTER_IDS:
@@ -132,7 +139,7 @@ func validate(data: Variant) -> Dictionary:
 	var restored: Array[Dictionary] = []
 	var totals := ITEM_BASE.duplicate()
 	for index in range(CHARACTER_IDS.size()):
-		var result := _validate_character(entries[index], index)
+		var result := _validate_character(entries[index], index, int(data["version"]))
 		if not result["ok"]:
 			return result
 		restored.append(result)
@@ -152,7 +159,7 @@ func validate(data: Variant) -> Dictionary:
 		stock[item_id] = int(value)
 	return {"ok": true, "arena": int(data["arena"]), "leader_index": leader_index, "characters": restored, "items": stock}
 
-func _validate_character(entry: Variant, index: int) -> Dictionary:
+func _validate_character(entry: Variant, index: int, version: int) -> Dictionary:
 	var path := "characters[%d]" % index
 	if not entry is Dictionary or entry.get("id") != CHARACTER_IDS[index]:
 		return _error("%s.id must be %s" % [path, CHARACTER_IDS[index]])
@@ -172,11 +179,16 @@ func _validate_character(entry: Variant, index: int) -> Dictionary:
 	for field in STAT_FIELDS:
 		var minimum := 1 if field == "max_hp" else 0
 		var value: Variant = entry["base_stats"].get(field)
+		if version == 1 and field == "magic" and not entry["base_stats"].has(field):
+			var defaults: Dictionary = CharacterStats.MAGIC_DEFAULTS[stats.character_name]
+			value = mini(MAX_NUMBER, defaults["base"] + (stats.level - 1) * defaults["growth"])
 		if not _integer_in(value, minimum, MAX_NUMBER):
 			return _error("%s.base_stats.%s must be an integer between %d and %d" % [path, field, minimum, MAX_NUMBER])
 		stats.set(field, int(value))
 	for field in GROWTH_FIELDS:
 		var value: Variant = entry["growth"].get(field)
+		if version == 1 and field == "growth_mag" and not entry["growth"].has(field):
+			value = CharacterStats.MAGIC_DEFAULTS[stats.character_name]["growth"]
 		if not _integer_in(value, 0, MAX_NUMBER):
 			return _error("%s.growth.%s must be a nonnegative integer" % [path, field])
 		stats.set(field, int(value))
@@ -239,7 +251,7 @@ func _validate_character(entry: Variant, index: int) -> Dictionary:
 		else:
 			tactic.action = ACTIONS[action]
 		tactics.append(tactic)
-	return {"ok": true, "stats": stats, "tactics": tactics, "mp_regen_progress": float(regen_progress)}
+	return {"ok": true, "stats": stats, "tactics": tactics}
 
 static func _integer_in(value: Variant, minimum: int, maximum: int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value)) and value >= minimum and value <= maximum

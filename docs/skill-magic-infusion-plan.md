@@ -11,8 +11,8 @@ charging and tactics behavior playable.
 
 The current prototype has character levels, SP, a playable core skill grid,
 expandable tactics rows and weapon POW/range. It has job selection, checkpoint
-saves, offensive spell families and elemental combat affinities. Healing,
-status effects and infusion inventory are not implemented yet.
+saves, offensive spell families, healing, status effects and elemental combat
+affinities. Infusion inventory is not implemented yet.
 
 ## Decisions to settle before the affected phase
 
@@ -31,8 +31,8 @@ status effects and infusion inventory are not implemented yet.
   nodes. An infusion equipped on the dagger transfers automatically to the
   first job's weapon.
 - **Magic rules (phases 4-6):** Set spell MP costs, charge times, ranges,
-  damage/healing rounding and magic scaling. Magic damage uses STR, with
-  school-specific magic-strength node bonuses applying only to that school.
+  damage/healing rounding and magic scaling. Magic damage uses MAG, with
+  magic-strength nodes applying to every school.
   All-enemy spells affect valid
   enemies within a radius of the selected enemy and cost more MP than their
   corresponding single-target spells; set the radius and costs. Define
@@ -50,7 +50,7 @@ status effects and infusion inventory are not implemented yet.
 - **Infusion rules and supply (phase 7):** Duplicate copies can be equipped,
   but only power-increasing infusions stack, with additive percentage bonuses.
   Each power-increasing infusion gives +10% per copy; Strength applies this to
-  weapon POW and magic infusions apply it to effective STR for matching spells.
+  weapon POW and magic infusions apply it to effective MAG for matching spells.
   Weapon attacks carry all equipped elements; distinct elemental affinities
   multiply together once each. Define drop/reward rates and
   replacement behavior. Unequipped infusions use a shared party inventory;
@@ -70,7 +70,7 @@ them explicitly provisional rather than treating them as established design.
 - Add per-character SP, learned node IDs and job selections, separate from the
   shared definitions of grid nodes and jobs. Start with 5 SP at level 1 and
   award 5 SP for **each** level gained; account for an EXP award that crosses
-  multiple levels and retain existing stat growth and full healing on level-up.
+  multiple levels and retain existing stat growth and HP healing on level-up.
 - Define stable IDs, hex coordinates/neighbors, node costs and effects. The
   portrait cell starts active; only an unlearned, visible node adjacent to an
   active cell and affordable with current SP can be learned. Deduct SP and
@@ -132,7 +132,7 @@ implemented. Job selection and the outer job areas remain for phase 3.
 Implemented: shared job and weapon definitions now drive level-gated, permanent
 job selection; the first job equips its weapon and the second leaves it intact.
 Selecting jobs reveals the corresponding generated outer half. Outer-grid
-purchases apply stat and weapon-power bonuses, record spell and school bonuses,
+purchases apply stat and weapon-power bonuses, record spells and magic bonuses,
 and enforce the five-slot cap while leaving the other nodes reachable. Focused
 headless tests cover both halves, purchases and weapon mappings; run them when
 Godot is available in the validation environment.
@@ -143,8 +143,8 @@ Godot is available in the validation environment.
   school, level, target type, range, MP cost, charge duration, element and
   effect. Use the same learned/available ability checks, targeting and action
   execution for manual commands and tactics. Replace Fire with job-gated Pyre
-  and handle existing Fire tactics explicitly. Preserve the provisional MP
-  refund once per successful damaging or healing cast, not once per target.
+  and handle existing Fire tactics explicitly. MP recovery now comes from
+  damaging weapon attacks, not spells.
 - Extend the command menu to select learned spells by school, show MP costs and
   reject unavailable or unaffordable choices. Route hostile, living-ally and
   KO-ally spells to appropriate target selection; support all-enemy spells
@@ -170,8 +170,8 @@ Godot is available in the validation environment.
 
 Implemented: learned Pyre uses the shared spell, targeting and tactics paths;
 legacy Fire tactics migrate to Pyre without bypassing its unlock. The shared
-combat path supports elemental affinities, area resolution and effective-cast
-MP refunds. Healing and status effects remain in phase 6.
+combat path supports elemental affinities and area resolution. Healing and
+status effects remain in phase 6.
 
 ## 5. Offensive spell families
 
@@ -208,6 +208,10 @@ damage values. Long spell and tactics lists keep the selected option visible.
   without stacking. Check healing caps, correct ally targeting, sleeping enemy
   action suppression, paused charge and weapon-hit wake-up.
 
+Implemented: Green healing, Shell and Arise and Blue Darkness and Sleep use
+the shared spell and tactics systems. Timed status badges, enemy hit chance,
+pause, KO, revival and arena-reset behavior are in place.
+
 ## 7. Infusions and arcane magic
 
 - Add a shared, non-combat infusion inventory and an accessible equipment screen for
@@ -217,7 +221,7 @@ damage values. Long spell and tactics lists keep the selected option visible.
   weapon. Add enemy drops and, when bosses exist, boss rewards. Show slots,
   effects, ownership and reasons a change is blocked.
 - Apply Strength to weapon POW and the red/green/blue infusions to effective
-  STR for their respective damage spells (Green does not affect fixed Cure
+  MAG for their respective damage spells (Green does not affect fixed Cure
   healing, Shell or Arise; Blue does not affect Darkness or Sleep). Apply
   Fire/Ice/Water/Lightning/Air/Earth infusions to weapon attack elements
   through the shared affinity path. Apply and remove effects exactly once;
@@ -228,7 +232,7 @@ damage values. Long spell and tactics lists keep the selected option visible.
   commands and tactics only while their corresponding infusion is equipped.
 - Verify inventory conservation, slot limits across job changes, equipping and
   removal, blocked slot-node purchases at the cap, elemental
-  resistance/weakness/absorption, magic-school bonuses and arcane availability.
+  resistance/weakness/absorption, magic-strength bonuses and arcane availability.
   Do not make infusions ordinary consumable combat items.
 
 ## 8. Integration, persistence and playtesting

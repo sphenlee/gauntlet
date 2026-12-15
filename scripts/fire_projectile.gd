@@ -58,9 +58,9 @@ func _explode() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash.set_surface_override_material(0, mat)
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flash.global_position = target_pos
 
 	get_parent().add_child(flash)
+	flash.global_position = target_pos
 
 	# Fade and remove the flash
 	var tween = flash.create_tween()

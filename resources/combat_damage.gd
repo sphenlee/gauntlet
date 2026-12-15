@@ -3,6 +3,8 @@ extends RefCounted
 
 enum Affinity { NEUTRAL, RESISTANT, WEAK, IMMUNE, ABSORB }
 
+const ELEMENTS: Array[StringName] = [&"earth", &"water", &"lightning", &"fire", &"air", &"ice"]
+
 static func apply_critical(amount: int, critical: bool) -> int:
 	if critical and amount > 0:
 		return int(floor(amount * 1.5))

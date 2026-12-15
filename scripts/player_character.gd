@@ -12,8 +12,8 @@ signal spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D)
 
 enum State { IDLE, CHARGING, ACTING, DEAD }
 
-const MP_REGEN_PER_SECOND := 0.5
-const MP_PER_SUCCESSFUL_SPELL := 1
+const MP_PER_DAMAGING_ATTACK := 2
+const STATUS_DURATION := 30.0
 
 @export var stats: CharacterStats
 @export var move_speed: float = 6.0
@@ -24,11 +24,12 @@ var charge_time: float = 0.0
 var charge_duration: float = 1.0
 var charge_action: String = ""
 var charge_target: Node3D = null
+var last_enemy_target: Enemy = null
 var acting_timer: float = 0.0
 var acting_duration: float = 0.5
 var death_position: Vector3 = Vector3.ZERO
-var mp_regen_progress: float = 0.0
 var manual_movement_active: bool = false
+var shell_remaining: float = 0.0
 
 # Formation offset for followers
 var formation_offset: Vector3 = Vector3.ZERO
@@ -63,7 +64,7 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 
-	_regenerate_mp(delta)
+	shell_remaining = maxf(0.0, shell_remaining - delta)
 
 	# Gravity
 	if not is_on_floor():
@@ -115,19 +116,6 @@ func _play_action_animation(action: String) -> void:
 		clip = &"Use_Item"
 	animation_player.speed_scale = animation_player.get_animation(clip).length / acting_duration
 	animation_player.play(clip)
-
-func _regenerate_mp(delta: float) -> void:
-	if stats.current_mp >= stats.max_mp:
-		mp_regen_progress = 0.0
-		return
-	mp_regen_progress += delta * MP_REGEN_PER_SECOND
-	# Allow for floating-point rounding when accumulated ticks reach a whole MP.
-	var restored := int(mp_regen_progress + 0.000000001)
-	if restored > 0:
-		stats.current_mp = mini(stats.max_mp, stats.current_mp + restored)
-		mp_regen_progress = maxf(0.0, mp_regen_progress - restored)
-		if stats.current_mp == stats.max_mp:
-			mp_regen_progress = 0.0
 
 func _update_hp_bar() -> void:
 	if hp_bar and stats:
@@ -192,10 +180,29 @@ func start_charge(action: String, target: Node3D, duration: float) -> void:
 	state = State.CHARGING
 	charge_action = action
 	charge_target = target
+	if is_instance_valid(target) and target is Enemy and target.state != Enemy.State.DEAD:
+		set_last_enemy_target(target)
 	charge_duration = duration
 	charge_time = 0.0
 	charge_changed.emit(self)
 	charge_started.emit(self, target)
+
+func set_last_enemy_target(target: Enemy) -> void:
+	if target == last_enemy_target and is_instance_valid(target):
+		return
+	if is_instance_valid(last_enemy_target):
+		last_enemy_target.died.disconnect(_on_last_enemy_died)
+		last_enemy_target.tree_exiting.disconnect(_on_last_enemy_exiting)
+	last_enemy_target = target
+	if is_instance_valid(last_enemy_target):
+		last_enemy_target.died.connect(_on_last_enemy_died)
+		last_enemy_target.tree_exiting.connect(_on_last_enemy_exiting)
+
+func _on_last_enemy_died(_enemy: Enemy) -> void:
+	set_last_enemy_target(null)
+
+func _on_last_enemy_exiting() -> void:
+	set_last_enemy_target(null)
 
 func cancel_charge() -> void:
 	if state == State.CHARGING:
@@ -229,8 +236,10 @@ func _execute_action() -> void:
 			if charge_target is Enemy:
 				var enemy := charge_target as Enemy
 				var dealt: int = enemy.take_hit(damage, [], stats.roll_critical_hit())
-				if dealt > 0 and enemy.state == Enemy.State.DEAD:
-					gain_exp(10 * enemy.stats.level)
+				if dealt > 0:
+					stats.current_mp = mini(stats.max_mp, stats.current_mp + MP_PER_DAMAGING_ATTACK)
+					if enemy.state == Enemy.State.DEAD:
+						gain_exp(10 * enemy.stats.level)
 			else:
 				charge_target.take_hit(damage)
 	elif charge_action.begins_with("magic:") and charge_target and is_instance_valid(charge_target):
@@ -266,22 +275,20 @@ func _calculate_damage() -> int:
 	return maxi(1, int(base_damage * variance))
 
 func _execute_spell(spell: Dictionary) -> void:
-	if spell["effect"] not in [&"damage", &"heal", &"revive"]:
+	if spell["effect"] not in [&"damage", &"heal", &"revive", &"shell", &"darkness", &"sleep"]:
 		push_error("Unsupported spell effect: %s" % spell["effect"])
 		return
 	stats.current_mp -= spell["mp_cost"]
 	spell_cast.emit(self, String(spell["id"]), charge_target)
-	var effective := false
 	if spell["effect"] == &"damage":
 		var targets: Array[Enemy] = []
 		if spell["target"] == &"all_enemies":
 			for candidate in get_tree().get_nodes_in_group("enemies"):
-				if candidate is Enemy and SpellBook.valid_target(spell, candidate) and candidate.global_position.distance_to(charge_target.global_position) <= 5.0:
+				if candidate is Enemy and SpellBook.valid_target(spell, candidate) and candidate.global_position.distance_to(charge_target.global_position) <= SpellBook.AREA_RADIUS:
 					targets.append(candidate)
 		else:
 			targets.append(charge_target as Enemy)
-		var effective_str := stats.strength * (1.0 + stats.magic_strength_bonus(spell["school"]) / 100.0)
-		var power: float = (2.0 * effective_str + 1.5 * stats.level) * spell["power"]
+		var power: float = (2.0 * stats.get_magic_power() + 1.5 * stats.level) * spell["power"]
 		var elements: Array[StringName] = []
 		if spell["element"] != &"":
 			elements.append(spell["element"])
@@ -291,7 +298,6 @@ func _execute_spell(spell: Dictionary) -> void:
 			var varied_power := power * randf_range(0.9, 1.1)
 			var damage: int = enemy.take_spell_hit(varied_power, elements, stats.roll_critical_hit())
 			if damage > 0:
-				effective = true
 				if enemy.state == Enemy.State.DEAD:
 					gain_exp(10 * enemy.stats.level)
 	elif spell["effect"] == &"heal":
@@ -300,20 +306,26 @@ func _execute_spell(spell: Dictionary) -> void:
 		target.stats.heal(maxi(1, int(target.stats.max_hp * spell["heal_fraction"])))
 		var healed := target.stats.current_hp - before
 		if healed > 0:
-			effective = true
 			target.hp_changed.emit(target)
 			target.healed.emit(target, healed)
 	elif spell["effect"] == &"revive":
 		var target := charge_target as PlayerCharacter
 		target.revive(spell["heal_fraction"])
-		effective = target.stats.current_hp > 0
-	if effective:
-		stats.current_mp = mini(stats.max_mp, stats.current_mp + MP_PER_SUCCESSFUL_SPELL)
+	elif spell["effect"] == &"shell":
+		var target := charge_target as PlayerCharacter
+		target.shell_remaining = STATUS_DURATION
+	elif spell["effect"] == &"darkness":
+		var target := charge_target as Enemy
+		target.darkness_remaining = STATUS_DURATION
+	elif spell["effect"] == &"sleep":
+		var target := charge_target as Enemy
+		target.sleep_remaining = STATUS_DURATION
 
 func take_hit(damage: int, critical: bool = false) -> void:
 	if state == State.DEAD:
 		return
-	var reduced = maxi(1, damage - stats.defense)
+	var defense := float(stats.defense) * (1.5 if shell_remaining > 0.0 else 1.0)
+	var reduced := maxi(1, floori(damage - defense))
 	reduced = CombatDamage.apply_critical(reduced, critical)
 	stats.take_damage(reduced)
 	hp_changed.emit(self)
@@ -323,6 +335,7 @@ func take_hit(damage: int, critical: bool = false) -> void:
 
 func _die() -> void:
 	state = State.DEAD
+	shell_remaining = 0.0
 	death_position = global_position
 	velocity = Vector3.ZERO
 	if animation_player:
@@ -334,7 +347,6 @@ func gain_exp(amount: int) -> void:
 	if state == State.DEAD:
 		return
 	if stats.gain_exp(amount):
-		mp_regen_progress = 0.0
 		levelled_up.emit(self)
 
 func revive(heal_pct: float) -> void:

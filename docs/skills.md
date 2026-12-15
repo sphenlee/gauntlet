@@ -55,7 +55,8 @@ to learn a skill, and L1/R1 or Q/E to switch characters. At level 5, confirm
 on the portrait and use left/right to choose a permanent primary job. At level
 20, confirm on the portrait again to choose a different secondary job.
 Circle/Backspace returns to the main menu. The screen shows each node's cost, effect
-and availability; selecting a job reveals its half of the outer grid.
+and availability; spell nodes also show their tier, targets, effect and MP cost.
+Selecting a job reveals its half of the outer grid.
 
 Infusion slot nodes from either job can increase the primary weapon's slots, but
 cannot be learned once that weapon has reached its maximum of 5 slots.

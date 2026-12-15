@@ -52,7 +52,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(game.item_stock.text.contains("Revive 1/2"), "Stock should show the upgraded maximum without replenishing")
-	game._advance_level()
+	game._advance_stage()
 	await process_frame
 	await process_frame
 	_check(game.item_stock.text.contains("Potion 3/3") and game.item_stock.text.contains("Revive 2/2"), "Arena replenishment should update the stock")
