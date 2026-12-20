@@ -48,6 +48,14 @@ static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party
 				candidates.append(enemy)
 		return candidates
 
+	if Tactic.VULNERABLE_ELEMENTS.has(tactic.condition):
+		var element: StringName = Tactic.VULNERABLE_ELEMENTS[tactic.condition]
+		for enemy in _alive_enemies(enemies):
+			var affinity: int = enemy.affinities.get(element, CombatDamage.Affinity.NEUTRAL)
+			if affinity in [CombatDamage.Affinity.NEUTRAL, CombatDamage.Affinity.WEAK, CombatDamage.Affinity.RESISTANT]:
+				candidates.append(enemy)
+		return candidates
+
 	match tactic.condition:
 		Tactic.Condition.ENEMY_ANY:
 			# All alive enemies, shuffled
@@ -73,6 +81,23 @@ static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party
 				if enemy.stats.current_hp * 2 < enemy.stats.max_hp:
 					candidates.append(enemy)
 			candidates.sort_custom(func(a, b): return float(a.stats.current_hp) / a.stats.max_hp < float(b.stats.current_hp) / b.stats.max_hp)
+
+		Tactic.Condition.ENEMY_HIGHEST_HP, Tactic.Condition.ENEMY_LOWEST_HP:
+			var selected: Enemy = null
+			for enemy in _alive_enemies(enemies):
+				if (selected == null
+						or (tactic.condition == Tactic.Condition.ENEMY_HIGHEST_HP and enemy.stats.current_hp > selected.stats.current_hp)
+						or (tactic.condition == Tactic.Condition.ENEMY_LOWEST_HP and enemy.stats.current_hp < selected.stats.current_hp)):
+					selected = enemy
+			if selected != null:
+				candidates.append(selected)
+
+		Tactic.Condition.ENEMY_SLEEPING, Tactic.Condition.ENEMY_BLINDED, Tactic.Condition.ENEMY_NOT_SLEEPING:
+			for enemy in _alive_enemies(enemies):
+				if ((tactic.condition == Tactic.Condition.ENEMY_SLEEPING and enemy.sleep_remaining > 0.0)
+						or (tactic.condition == Tactic.Condition.ENEMY_BLINDED and enemy.darkness_remaining > 0.0)
+						or (tactic.condition == Tactic.Condition.ENEMY_NOT_SLEEPING and enemy.sleep_remaining <= 0.0)):
+					candidates.append(enemy)
 
 		Tactic.Condition.ENEMY_CLUSTERED:
 			var alive := _alive_enemies(enemies)
@@ -140,13 +165,13 @@ static func _check_action_implicit(action: Tactic.Action, target: Node3D, items:
 static func _build_action(action: Tactic.Action, target: Node3D, spell_id: StringName = &"") -> Dictionary:
 	match action:
 		Tactic.Action.ATTACK:
-			return {"action": "attack", "target": target, "charge_time": 2.0}
+			return {"action": "attack", "target": target, "charge_time": PlayerCharacter.ATTACK_CHARGE_DURATION}
 		Tactic.Action.ITEM_POTION:
-			return {"action": "item:potion", "target": target, "charge_time": 1.0}
+			return {"action": "item:potion", "target": target, "charge_time": PlayerCharacter.ITEM_CHARGE_DURATION}
 		Tactic.Action.ITEM_HI_POTION:
-			return {"action": "item:hi_potion", "target": target, "charge_time": 1.0}
+			return {"action": "item:hi_potion", "target": target, "charge_time": PlayerCharacter.ITEM_CHARGE_DURATION}
 		Tactic.Action.ITEM_REVIVE:
-			return {"action": "item:revive", "target": target, "charge_time": 1.0}
+			return {"action": "item:revive", "target": target, "charge_time": PlayerCharacter.ITEM_CHARGE_DURATION}
 		Tactic.Action.SPELL:
 			var spell := SpellBook.definition(spell_id)
 			return {"action": "magic:" + String(spell_id), "target": target, "charge_time": float(spell["charge_time"])}

@@ -18,6 +18,17 @@ enum Condition {
 	ENEMY_WEAK_TO_ICE,
 	ENEMY_HP_LT_50,
 	ENEMY_CLUSTERED,
+	ENEMY_VULNERABLE_TO_EARTH,
+	ENEMY_VULNERABLE_TO_WATER,
+	ENEMY_VULNERABLE_TO_LIGHTNING,
+	ENEMY_VULNERABLE_TO_FIRE,
+	ENEMY_VULNERABLE_TO_AIR,
+	ENEMY_VULNERABLE_TO_ICE,
+	ENEMY_HIGHEST_HP,
+	ENEMY_LOWEST_HP,
+	ENEMY_SLEEPING,
+	ENEMY_BLINDED,
+	ENEMY_NOT_SLEEPING,
 }
 
 enum Action {
@@ -38,6 +49,14 @@ const WEAKNESS_ELEMENTS := {
 	Condition.ENEMY_WEAK_TO_FIRE: &"fire",
 	Condition.ENEMY_WEAK_TO_AIR: &"air",
 	Condition.ENEMY_WEAK_TO_ICE: &"ice",
+}
+const VULNERABLE_ELEMENTS := {
+	Condition.ENEMY_VULNERABLE_TO_EARTH: &"earth",
+	Condition.ENEMY_VULNERABLE_TO_WATER: &"water",
+	Condition.ENEMY_VULNERABLE_TO_LIGHTNING: &"lightning",
+	Condition.ENEMY_VULNERABLE_TO_FIRE: &"fire",
+	Condition.ENEMY_VULNERABLE_TO_AIR: &"air",
+	Condition.ENEMY_VULNERABLE_TO_ICE: &"ice",
 }
 
 @export var enabled: bool = false
@@ -85,6 +104,8 @@ static func action_choices(stats: CharacterStats) -> Array[Dictionary]:
 static func condition_name(cond: Condition) -> String:
 	if WEAKNESS_ELEMENTS.has(cond):
 		return "Enemy - Weak to %s" % String(WEAKNESS_ELEMENTS[cond]).capitalize()
+	if VULNERABLE_ELEMENTS.has(cond):
+		return "Enemy - Vulnerable to %s" % String(VULNERABLE_ELEMENTS[cond]).capitalize()
 	match cond:
 		Condition.NONE: return "-"
 		Condition.ENEMY_ANY: return "Enemy - Any"
@@ -92,6 +113,11 @@ static func condition_name(cond: Condition) -> String:
 		Condition.ENEMY_LEADER_TARGET: return "Enemy - Leader Target"
 		Condition.ENEMY_HP_LT_50: return "Enemy - HP < 50%"
 		Condition.ENEMY_CLUSTERED: return "Enemy - Group of 2+"
+		Condition.ENEMY_HIGHEST_HP: return "Enemy - Highest HP"
+		Condition.ENEMY_LOWEST_HP: return "Enemy - Lowest HP"
+		Condition.ENEMY_SLEEPING: return "Enemy - Sleeping"
+		Condition.ENEMY_BLINDED: return "Enemy - Blinded"
+		Condition.ENEMY_NOT_SLEEPING: return "Enemy - Not Sleeping"
 		Condition.ALLY_KO: return "Ally - KO"
 		Condition.ALLY_HP_LT_75: return "Ally - HP < 75%"
 		Condition.ALLY_HP_LT_50: return "Ally - HP < 50%"
@@ -110,7 +136,7 @@ static func action_name(act: Action) -> String:
 	return "?"
 
 static func condition_is_enemy(cond: Condition) -> bool:
-	return cond in [Condition.ENEMY_ANY, Condition.ENEMY_CLOSEST, Condition.ENEMY_LEADER_TARGET, Condition.ENEMY_HP_LT_50, Condition.ENEMY_CLUSTERED] or WEAKNESS_ELEMENTS.has(cond)
+	return cond in [Condition.ENEMY_ANY, Condition.ENEMY_CLOSEST, Condition.ENEMY_LEADER_TARGET, Condition.ENEMY_HP_LT_50, Condition.ENEMY_CLUSTERED, Condition.ENEMY_HIGHEST_HP, Condition.ENEMY_LOWEST_HP, Condition.ENEMY_SLEEPING, Condition.ENEMY_BLINDED, Condition.ENEMY_NOT_SLEEPING] or WEAKNESS_ELEMENTS.has(cond) or VULNERABLE_ELEMENTS.has(cond)
 
 static func condition_is_ally(cond: Condition) -> bool:
 	return cond in [Condition.ALLY_KO, Condition.ALLY_HP_LT_75, Condition.ALLY_HP_LT_50, Condition.ALLY_ANY]
@@ -133,12 +159,23 @@ static func all_conditions() -> Array[Condition]:
 		Condition.ENEMY_LEADER_TARGET,
 		Condition.ENEMY_HP_LT_50,
 		Condition.ENEMY_CLUSTERED,
+		Condition.ENEMY_HIGHEST_HP,
+		Condition.ENEMY_LOWEST_HP,
+		Condition.ENEMY_SLEEPING,
+		Condition.ENEMY_BLINDED,
+		Condition.ENEMY_NOT_SLEEPING,
 		Condition.ENEMY_WEAK_TO_EARTH,
 		Condition.ENEMY_WEAK_TO_WATER,
 		Condition.ENEMY_WEAK_TO_LIGHTNING,
 		Condition.ENEMY_WEAK_TO_FIRE,
 		Condition.ENEMY_WEAK_TO_AIR,
 		Condition.ENEMY_WEAK_TO_ICE,
+		Condition.ENEMY_VULNERABLE_TO_EARTH,
+		Condition.ENEMY_VULNERABLE_TO_WATER,
+		Condition.ENEMY_VULNERABLE_TO_LIGHTNING,
+		Condition.ENEMY_VULNERABLE_TO_FIRE,
+		Condition.ENEMY_VULNERABLE_TO_AIR,
+		Condition.ENEMY_VULNERABLE_TO_ICE,
 		Condition.ALLY_KO,
 		Condition.ALLY_HP_LT_75,
 		Condition.ALLY_HP_LT_50,

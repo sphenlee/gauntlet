@@ -2,13 +2,16 @@
 
 On startup, choose one of ten numbered slots with the keyboard or gamepad.
 An empty slot starts a new game; an occupied slot loads its checkpoint.
-The game saves automatically when a new game starts and after entering each
-new arena. It does not save when you exit, change skills or tactics, use items,
-or make other changes during an arena. Loading restarts the encounter from its
-checkpoint; enemy damage, positions, action charges and targeting are not saved.
+The game saves automatically after the last enemy is defeated and the portal
+opens. A new game has no save until its first arena is cleared. It does not save
+when you exit, enter another arena, change skills or tactics, use items, or make
+other changes after the portal opens. Loading restores the cleared arena with no
+enemies and its portal ready; positions, action charges and targeting are not saved.
+A brief "Game saved" message appears at the top left after each successful save.
 Temporary status effects are not saved and are cleared at arena entry or load.
-After game over, the previous checkpoint remains on disk until another arena
-is entered.
+After game over, play resumes at the stage after the last passed boss (or stage
+1 before the first boss), retaining earned progression and restoring HP, MP and
+items. The previous checkpoint remains on disk until another arena is cleared.
 
 The slot picker displays the actual save directory. By default it is:
 
@@ -73,7 +76,10 @@ Each character entry contains:
 Valid tactic conditions are `none`, `enemy_any`, `enemy_closest`,
 `enemy_leader_target`, `enemy_weak_to_earth`, `enemy_weak_to_water`,
 `enemy_weak_to_lightning`, `enemy_weak_to_fire`, `enemy_weak_to_air`,
-`enemy_weak_to_ice`, `enemy_hp_lt_50`, `enemy_clustered`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
+`enemy_weak_to_ice`, `enemy_vulnerable_to_earth`, `enemy_vulnerable_to_water`,
+`enemy_vulnerable_to_lightning`, `enemy_vulnerable_to_fire`, `enemy_vulnerable_to_air`,
+`enemy_vulnerable_to_ice`, `enemy_highest_hp`, `enemy_lowest_hp`, `enemy_sleeping`,
+`enemy_blinded`, `enemy_not_sleeping`, `enemy_hp_lt_50`, `enemy_clustered`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
 `ally_any`. Actions are `none`, `attack`, `item_potion`, `item_hi_potion`,
 `item_revive`, and `spell_<id>` for any spell defined in the spell catalog,
 for example `spell_pyre`. The retired prototype action `spell_fire` is

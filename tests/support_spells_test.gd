@@ -213,7 +213,8 @@ func _test_save() -> void:
 	if result["ok"]:
 		_check(result["characters"][0]["tactics"][0].spell_id == &"arise", "Support spell tactics must survive checkpoint reconstruction")
 		game._restore_checkpoint(result)
-		_check(ally.shell_remaining == 0.0 and game.enemies[0].sleep_remaining == 0.0, "Checkpoint restoration must clear temporary statuses")
+		_check(ally.shell_remaining == 0.0 and game.enemies.is_empty() and game.arena.portal_active, "Checkpoint restoration must clear temporary statuses and restore an empty arena")
+		game._spawn_enemies()
 		enemy = game.enemies[0]
 		enemy.set_physics_process(false)
 

@@ -25,14 +25,36 @@ func _run() -> void:
 	game = GameManager.new()
 	game.saves = saves
 	root.add_child(game)
+	game.set_process(false)
+	for member in game.party:
+		member.set_physics_process(false)
+	for enemy in game.enemies:
+		enemy.set_physics_process(false)
 	_check(paused and game.save_picker.visible, "Startup must pause for slot selection")
 	_check(game.save_picker.listing.text.contains("10. Empty"), "Picker must show ten slots")
 	game._input(_action(&"action_confirm"))
 	_check(not paused and game.active_save_slot == 1, "Selecting an empty slot should start a game")
-	_check(saves.read_slot(1)["ok"], "Starting a game should create its initial checkpoint")
+	_check(saves.read_slot(1).get("empty", false), "Starting a game should not create a checkpoint before the first victory")
+	var actor := game.party[0]
+	actor.stats.current_mp = 0
+	var enemy := game.enemies[0]
+	enemy.stats.current_hp = 1
+	enemy.stats.defense = 0
+	actor.start_charge("attack", enemy, 0.6)
+	actor._execute_action()
+	await process_frame
+	var first_save := saves.read_slot(1)
+	_check(first_save["ok"] and first_save["arena"] == 1, "The first victory should save the cleared arena")
+	_check(first_save["characters"][0]["stats"].current_mp == 2 and first_save["characters"][0]["stats"].experience == 10, "The final attack's MP and EXP should be saved")
+	_check(game.save_confirmation.visible and game.save_confirmation.text == "Game saved", "Clearing an arena should show a save confirmation")
+	_check(game.save_confirmation.anchor_left == 0.0 and game.save_confirmation.anchor_top == 0.0, "Save confirmation should be anchored at the top left")
+	await create_timer(2.2).timeout
+	_check(not game.save_confirmation.visible, "Save confirmation should disappear after a short time")
 	_test_edit_and_restore()
 	_test_invalid_saves()
-	_test_checkpoint_timing()
+	await _test_checkpoint_timing()
+	await _test_boss_checkpoint()
+	await _test_confirmation_lifecycle()
 	game.queue_free()
 	paused = false
 	for slot in [1, 2]:
@@ -85,6 +107,7 @@ func _test_edit_and_restore() -> void:
 	game.save_picker.selected = 2
 	game._input(_action(&"action_confirm"))
 	_check(game.active_save_slot == 2 and not paused, "Selecting an occupied slot should load it")
+	_check(not game.save_confirmation.visible, "Loading a save should not display a save confirmation")
 	_check(FileAccess.get_file_as_string(saves.slot_path(2)) == edited_text, "Loading an edited slot must not rewrite it")
 	_check(game.current_stage == 12 and game.party_leader_index == 2, "Arena and leader should restore")
 	var stats := game.party[0].stats
@@ -111,10 +134,17 @@ func _test_edit_and_restore() -> void:
 		var situational_save := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)
 		var situational_loaded := saves.validate(situational_save)
 		_check(situational_loaded["ok"] and situational_loaded["characters"][0]["tactics"][0].condition == condition, "Situational tactics should survive checkpoint capture and validation")
+	var new_conditions: Array = Tactic.VULNERABLE_ELEMENTS.keys()
+	new_conditions.append_array([Tactic.Condition.ENEMY_HIGHEST_HP, Tactic.Condition.ENEMY_LOWEST_HP, Tactic.Condition.ENEMY_SLEEPING, Tactic.Condition.ENEMY_BLINDED, Tactic.Condition.ENEMY_NOT_SLEEPING])
+	for condition in new_conditions:
+		game.party[0].tactics[0].condition = condition
+		var condition_save := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)
+		var condition_loaded := saves.validate(condition_save)
+		_check(condition_loaded["ok"] and condition_loaded["characters"][0]["tactics"][0].condition == condition, "New enemy tactics should survive checkpoint capture and validation")
 	var saved_experience: int = game.party[0].stats.experience
 	game._restore_checkpoint(saves.validate(again))
 	_check(game.party[0].stats.max_hp == 160 and game.party[0].stats.strength == 77 and game.party[0].stats.experience == saved_experience, "Repeated loads must not duplicate bonuses or arena rewards")
-	_check(game.enemies.size() >= 2 and game.enemies.size() <= 4 and not game.arena.portal_active, "Loading should start a fresh encounter without a victory portal")
+	_check(game.enemies.is_empty() and game.arena.portal_active, "Loading should restore a cleared encounter with its portal open")
 	_check(saves.read_slot(1)["arena"] == 1, "Selecting and editing another slot must not change the first slot")
 	game.active_save_slot = 1
 
@@ -188,25 +218,68 @@ func _test_checkpoint_timing() -> void:
 	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == before, "Mid-arena changes must not autosave")
 	game.party[0].stats.current_mp = 0
 	game._finish_game_over()
+	_check(game.current_stage == 11, "Game over after loading stage 12 should return to stage 11")
 	_check(game.party[0].stats.current_mp == game.party[0].stats.max_mp, "Game-over should restore MP")
 	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == before, "Game-over reset must preserve the previous checkpoint")
 	game.party[1].stats.current_hp = 0
 	game.party[1].state = PlayerCharacter.State.DEAD
 	game.party[0].stats.current_hp = 1
 	game.party[2].stats.current_hp = 1
-	game._on_portal_entered()
+	game.items["potion"]["count"] = 0
+	for enemy in game.enemies.slice(0, -1):
+		enemy.take_hit(100000)
+	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == before and not game.arena.portal_active, "Defeating some enemies must not save or open the portal")
+	game.enemies.back().take_hit(100000)
+	await process_frame
+	_check(game.arena.portal_active and game.save_confirmation.visible, "Defeating the last enemy should open the portal and show the autosave confirmation")
 	var checkpoint := saves.read_slot(1)
-	_check(checkpoint["ok"] and checkpoint["arena"] == 2, "Entering the next arena should update the active slot")
+	_check(checkpoint["ok"] and checkpoint["arena"] == 11, "Clearing an arena should save the current stage")
 	_check(checkpoint["characters"][0]["stats"].skill_points == game.party[0].stats.skill_points, "Checkpoint should include progression earned since the previous arena")
+	_check(checkpoint["characters"][0]["stats"].current_hp == 1 and checkpoint["characters"][1]["stats"].current_hp == 0, "Checkpoint should preserve current HP and KO state")
+	_check(checkpoint["items"]["potion"] == 0, "Checkpoint should preserve the current item stock")
+	var preserved := FileAccess.get_file_as_string(saves.slot_path(1))
+	game._restore_checkpoint(checkpoint)
+	await process_frame
+	_check(game.enemies.is_empty() and game.arena.portal_active and game.arena.portal.monitoring, "Loading should restore a usable portal in an empty arena")
+	_check(game.party[0].stats.current_hp == 1 and game.party[1].state == PlayerCharacter.State.DEAD and game.items["potion"]["count"] == 0, "Loading should preserve the saved party state and items")
+	game.arena._on_portal_body_entered(game.party[game.party_leader_index])
+	_check(game.current_stage == 12, "The loaded portal should advance to the next stage")
 	for member in game.party:
 		_check(member.stats.current_hp == member.stats.max_hp and member.state != PlayerCharacter.State.DEAD, "Every party member should enter the next arena fully healed")
-	_check(checkpoint["characters"][1]["stats"].current_hp == game.party[1].stats.max_hp, "Checkpoint should record revived party members at full HP")
-	_check(checkpoint["items"]["potion"] == game.items["potion"]["max"], "Checkpoint should reflect normal item replenishment")
-	_check(not game.arena.portal_active and game.enemies.size() == 2, "A checkpoint must begin with a fresh encounter")
-	var preserved := FileAccess.get_file_as_string(saves.slot_path(1))
+	_check(game.items["potion"]["count"] == game.items["potion"]["max"], "Entering the next arena should replenish items")
+	_check(not game.arena.portal_active and game.enemies.size() == 3, "Entering the next arena should start a fresh encounter")
+	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == preserved, "Entering a new arena should not save")
 	var temp_path := ProjectSettings.globalize_path(saves.slot_path(1) + ".tmp")
 	_check(DirAccess.make_dir_absolute(temp_path) == OK, "Test should create a write-failure fixture")
 	var result := saves.write_slot(1, saves.capture(game.current_stage, game.party_leader_index, game.party, game.items))
 	_check(not result["ok"], "Write failure should be reported")
 	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == preserved, "Write failure must preserve the previous checkpoint")
+	DirAccess.remove_absolute(temp_path)
+
+func _test_boss_checkpoint() -> void:
+	game.current_stage = 10
+	game._spawn_enemies()
+	for enemy in game.enemies:
+		enemy.take_hit(100000)
+	await process_frame
+	var checkpoint := saves.read_slot(1)
+	_check(checkpoint["ok"] and checkpoint["arena"] == 10, "A cleared boss arena should be saved as the boss stage")
+	game._restore_checkpoint(checkpoint)
+	await process_frame
+	_check(game.current_stage == 10 and game.enemies.is_empty() and game.arena.portal_active and game.arena.portal.monitoring, "Loading a boss checkpoint should restore its cleared arena")
+	game.arena._on_portal_body_entered(game.party[game.party_leader_index])
+	_check(game.current_stage == 11 and not game.arena.portal_active and not game.enemies.is_empty(), "A loaded boss portal should lead to the post-boss stage")
+
+func _test_confirmation_lifecycle() -> void:
+	await create_timer(1.0).timeout
+	game._save_checkpoint()
+	await create_timer(1.2).timeout
+	_check(game.save_confirmation.visible and is_equal_approx(game.save_confirmation.modulate.a, 1.0), "A repeated save should restart the confirmation duration")
+	await create_timer(1.0).timeout
+	_check(not game.save_confirmation.visible, "The repeated save confirmation should eventually disappear")
+	game._save_checkpoint()
+	var temp_path := ProjectSettings.globalize_path(saves.slot_path(1) + ".tmp")
+	_check(DirAccess.make_dir_absolute(temp_path) == OK, "Test should create a failed autosave fixture")
+	game._save_checkpoint()
+	_check(not game.save_confirmation.visible and game.save_notice.text.begins_with("Autosave failed:"), "Failed autosaves must hide prior success and retain the error")
 	DirAccess.remove_absolute(temp_path)

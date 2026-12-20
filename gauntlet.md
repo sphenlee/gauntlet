@@ -20,13 +20,15 @@ with a variety of terrains, eg. grassy, snow, indoor castle, desert. (Currently 
 grassy arena is implemented.)
 
 The enemies are chosen at random, and get harder as the player progresses through the stages.
-Enemy HP, strength, defense, and speed scale with the current stage. The number of enemies
+Enemy HP, strength, and defense scale with the current stage. The number of enemies
 increases early on, then varies from two to four per arena. Goblins charge quickly,
 Orc Brutes are slow and durable, Skeleton Archers fight at range, and Slimes have
-unpredictable elemental affinities. Encounters alternate clustered and spread
-formations. Every 10 stages there is a boss enemy
-which is much stronger than the normal enemies (not yet implemented). Enemies
-are various fantasy style creatures and monsters.
+unpredictable elemental affinities. Movement speeds are fixed by species: Goblins 3.0,
+Orc Brutes 1.75, Skeleton Archers 2.5, and Slimes 2.35 units per second.
+Encounters alternate clustered and spread formations. Every 10 stages, one larger,
+labelled boss of a random existing species appears with zero to two regular enemies.
+The boss has twice the species' HP and 50% more attack power and defense, rounded
+up where needed.
 
 After defeating the boss (and before starting the first arena), there is a "rest stop" arena
 where players can replenish items, and purchase new weapons, accessories and spells (not yet implemented).
@@ -34,8 +36,9 @@ where players can replenish items, and purchase new weapons, accessories and spe
 Between stages, the party is fully healed (including reviving any KO'd members),
 MP is refilled, and all items are replenished to their maximum counts.
 
-If all three party members are defeated, the player is returned to the most recent rest stop
-arena, and fully healed, to try again.
+If all three party members are defeated, the player returns to the stage after the
+last boss they passed (or stage 1 if none), fully healed with MP and items restored.
+Earned character progression is retained.
 
 Player Characters
 -----------------
@@ -60,7 +63,8 @@ If the player selects an action for a character while another is charging, then 
 and the new action starts to charge; there is no credit for the partial charge.
 
 After an action completes, subsequent automated actions are selected by the tactics engine; attacks
-do not repeat independently of tactics.
+do not repeat independently of tactics. The next automated action is selected about one second
+after the action animation finishes. Party weapon attacks charge for 0.6 seconds.
 
 Player character weapon attacks always hit. Enemy weapon attacks have a hit
 chance of `100 / (100 + target AGL)`; an enemy affected by Darkness always
@@ -78,7 +82,7 @@ It disappears early if either combatant is removed.
 
 All party members (including the leader) follow their configured tactics whenever they are idle.
 The default tactic for every character is "Enemy - Closest → Attack". Manual commands issued to
-the party leader via the command menu take precedence — tactics only fire when the leader is idle.
+any party member via the command menu take precedence — tactics only fire when that character is idle.
 Moving the leader with the left stick overrides the automatic charge movement temporarily.
 
 Controls
@@ -95,11 +99,13 @@ The game should use a gamepad for input (with keyboard for backup).
 | Enemy select next/prev | D-pad left/right | Left/right arrows |
 | Leader switch next/prev | D-pad up/down | Up/down arrows |
 | Open main menu | Triangle | M |
+| Actions: switch character | L1 / R1 | Q / E |
 | Tactics: switch character | L1 / R1 | Q / E |
 | Quit game | — | Escape |
 
 The camera follows the party leader with smooth exponential interpolation and a raised pivot
-point to avoid floor clipping. When the player moves, the camera drags behind the movement
+point to avoid floor clipping. The camera ignores collisions with its current leader while
+still avoiding walls and other obstacles. When the player moves, the camera gradually drags behind the movement
 direction. The right stick (or HJKL) can manually orbit the camera; it auto-recentres when
 the player moves.
 
@@ -112,9 +118,17 @@ is highlighted with a blue background.
 
 Pressing A opens the command selection window. A menu appears at the bottom left with the
 available combat actions. Selection in this menu uses up/down and A to confirm, B to cancel.
+The selected character starts as the party leader and is marked by a cursor above them.
+L1/R1 or Q/E cycles through living party members without changing the leader; switching
+returns any submenu to the new character's top-level actions. Browsing or cancelling leaves
+existing charges intact; confirming a valid action and target replaces that character's charge.
 The game pauses while the menu is open. The menu stays open (showing the selected action
 highlighted in green) while choosing a target. For actions that need a target, use the
 circle/cursor — left/right for enemies, up/down for party members.
+Camera orbit controls remain available while action menus and target selection are open,
+but not while the main menu is open. When selecting an enemy for an action, the camera
+swings horizontally around the leader towards the selected enemy and returns to its
+previous view when the target is confirmed or cancelled.
 
 UI
 --
@@ -257,7 +271,7 @@ Items
 -----
 
 Items are used via the command menu's Item submenu. The player selects an item, then selects
-a party member to use it on. The character charges the item use (twice as fast as an attack)
+a party member to use it on. The character charges the item use for 0.45 seconds (75% of an attack)
 and a green arc is shown between the user and the target.
 
 Items are replenished to their maximum counts after advancing to the next arena.
@@ -285,7 +299,7 @@ Saving
 ------
 
 Choose one of ten save slots on startup. The game automatically saves an
-arena-entry checkpoint in human-editable JSON; see [saving](docs/saving.md)
+arena-clear checkpoint in human-editable JSON; see [saving](docs/saving.md)
 for locations, editing instructions, and checkpoint behavior.
 
 
@@ -333,6 +347,12 @@ Conditions are as follows:
     the 5-unit area-spell radius.
 * Enemy - Weak to <element>: targets a living enemy weak to the chosen element
     (earth, water, lightning, fire, air, or ice). If none match, the next tactic is tried.
+* Enemy - Vulnerable to <element>: targets a living enemy that is weak, resistant,
+    or neutral to the chosen element, but not immune or absorbing.
+* Enemy - Highest HP / Lowest HP: targets a living enemy with the highest / lowest
+    current HP amount. If that target cannot receive the action, the next tactic is tried.
+* Enemy - Sleeping / Blinded: targets a living enemy affected by Sleep / Darkness.
+* Enemy - Not Sleeping: targets a living enemy not affected by Sleep.
 
 * Ally - KO: ally has 0 hp
 * Ally - HP < 75%: ally less than 75% HP

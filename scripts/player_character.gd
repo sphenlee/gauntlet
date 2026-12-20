@@ -14,6 +14,9 @@ enum State { IDLE, CHARGING, ACTING, DEAD }
 
 const MP_PER_DAMAGING_ATTACK := 2
 const STATUS_DURATION := 30.0
+const ATTACK_CHARGE_DURATION := 0.6
+const ITEM_CHARGE_DURATION := ATTACK_CHARGE_DURATION * 0.75
+const TACTIC_DELAY := 1.0
 
 @export var stats: CharacterStats
 @export var move_speed: float = 6.0
@@ -37,7 +40,6 @@ var formation_offset: Vector3 = Vector3.ZERO
 # Tactics
 var tactics: Array[Tactic] = []
 var tactic_cooldown: float = 0.0
-var tactic_delay: float = 1.5
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var portrait_color: Color = Color.WHITE
@@ -170,6 +172,7 @@ func _handle_acting(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, 0, move_speed)
 	if acting_timer >= acting_duration:
 		state = State.IDLE
+		tactic_cooldown = TACTIC_DELAY
 		charge_changed.emit(self)
 
 func start_charge(action: String, target: Node3D, duration: float) -> void:

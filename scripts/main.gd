@@ -17,6 +17,7 @@ const PARTY_EQUIPMENT := {
 var game_state: GameState = GameState.NORMAL
 var current_stage: int = 1
 var party_leader_index: int = 0
+var command_actor_index: int = 0
 
 # Nodes
 var arena: Arena
@@ -37,6 +38,8 @@ var tactics_editor: TacticsEditor
 var skill_grid: SkillGridScreen
 var save_picker: SaveSlotPicker
 var save_notice: Label
+var save_confirmation: Label
+var save_confirmation_tween: Tween
 var spell_notice: Label
 var saves := CheckpointSave.new()
 var active_save_slot := 0
@@ -46,6 +49,11 @@ var show_startup_picker := true
 var selected_enemy_index: int = 0
 var selected_party_index: int = 0
 var selection_cursor: MeshInstance3D
+var command_cursor: MeshInstance3D
+var command_cursor_tween: Tween
+
+const COMMAND_CURSOR_OFFSET := Vector3(0, 2.8, 0)
+const COMMAND_CURSOR_TWEEN_DURATION := 0.18
 
 # Item inventory
 var items: Dictionary = {
@@ -74,6 +82,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_ui()
 	_build_selection_cursor()
+	_build_command_cursor()
 	_spawn_enemies()
 	if show_startup_picker:
 		save_picker.visible = true
@@ -363,6 +372,19 @@ func _build_ui() -> void:
 	save_notice.add_theme_color_override("font_color", Color.ORANGE_RED)
 	canvas.add_child(save_notice)
 
+	save_confirmation = Label.new()
+	save_confirmation.offset_left = 20
+	save_confirmation.offset_top = 20
+	save_confirmation.offset_right = 220
+	save_confirmation.offset_bottom = 50
+	save_confirmation.text = "Game saved"
+	save_confirmation.add_theme_font_size_override("font_size", 20)
+	save_confirmation.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	save_confirmation.add_theme_constant_override("shadow_offset_x", 2)
+	save_confirmation.add_theme_constant_override("shadow_offset_y", 2)
+	save_confirmation.visible = false
+	canvas.add_child(save_confirmation)
+
 	spell_notice = Label.new()
 	spell_notice.anchor_left = 0.2
 	spell_notice.anchor_right = 0.8
@@ -400,22 +422,51 @@ func _build_selection_cursor() -> void:
 	selection_cursor.visible = false
 	add_child(selection_cursor)
 
-func _spawn_enemies() -> void:
-	# Clear existing enemies
-	for enemy in enemies:
-		if is_instance_valid(enemy):
-			enemy.remove_from_group("enemies")
-			enemy.queue_free()
-	enemies.clear()
+func _build_command_cursor() -> void:
+	command_cursor = MeshInstance3D.new()
+	command_cursor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.18
+	cone.height = 0.35
+	command_cursor.mesh = cone
+	command_cursor.rotation_degrees.x = 180.0
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.YELLOW
+	material.emission_enabled = true
+	material.emission = Color.YELLOW
+	command_cursor.material_override = material
+	command_cursor.visible = false
+	add_child(command_cursor)
 
+func _move_command_cursor(animate: bool) -> void:
+	if command_cursor_tween and command_cursor_tween.is_valid():
+		command_cursor_tween.kill()
+	var destination := party[command_actor_index].global_position + COMMAND_CURSOR_OFFSET
+	if animate:
+		command_cursor_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		command_cursor_tween.tween_property(command_cursor, "global_position", destination, COMMAND_CURSOR_TWEEN_DURATION)
+	else:
+		command_cursor.global_position = destination
+	command_cursor.visible = true
+
+func _spawn_enemies() -> void:
+	_clear_enemies()
+
+	var boss_stage := current_stage % 10 == 0
 	var enemy_count := mini(current_stage, 4)
-	if current_stage > 4:
+	if boss_stage:
+		enemy_count = 1 + randi_range(0, 2)
+	elif current_stage > 4:
 		enemy_count = 2 + (current_stage - 5) % 3
 	var role_offset := 0 if current_stage <= 4 else (current_stage - 4) % 4
+	var boss_role := randi_range(0, 3) if boss_stage else 0
 	var clustered := current_stage > 1 and current_stage % 2 == 0
 
 	for i in range(enemy_count):
-		var enemy = _create_enemy((i + role_offset) % 4)
+		var is_boss := boss_stage and i == 0
+		var role := boss_role if is_boss else (i + role_offset) % 4
+		var enemy = _create_enemy(role, is_boss)
 		enemy.add_to_group("enemies")
 		enemy.process_mode = Node.PROCESS_MODE_PAUSABLE
 		var angle = (TAU / enemy_count) * i + PI  # Start from north
@@ -431,11 +482,20 @@ func _spawn_enemies() -> void:
 		enemies.append(enemy)
 		add_child(enemy)
 
-func _create_enemy(index: int) -> Enemy:
+func _clear_enemies() -> void:
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.remove_from_group("enemies")
+			enemy.queue_free()
+	enemies.clear()
+
+func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 	var enemy = Enemy.new()
+	enemy.is_boss = is_boss
 
 	var stats = CharacterStats.new()
 	var enemy_names = ["Goblin", "Orc Brute", "Skeleton Archer", "Slime"]
+	var enemy_speeds = [3.0, 1.75, 2.5, 2.35]
 	stats.character_name = enemy_names[index % enemy_names.size()] + " (Stage " + str(current_stage) + ")"
 	stats.max_hp = 25 + current_stage * 15
 	stats.current_hp = stats.max_hp
@@ -459,50 +519,58 @@ func _create_enemy(index: int) -> Enemy:
 	enemy.affinities = affinities
 
 	# Scale difficulty
-	enemy.move_speed = 3.0 + current_stage * 0.3
+	enemy.move_speed = enemy_speeds[index % enemy_names.size()]
 	enemy.attack_range = 2.0
 	enemy.charge_duration_min = maxf(0.8, 2.0 - current_stage * 0.15)
 	enemy.charge_duration_max = maxf(1.5, 3.5 - current_stage * 0.2)
 	match index % enemy_names.size():
 		0:
-			enemy.move_speed *= 1.2
 			enemy.charge_duration_min *= 0.8
 			enemy.charge_duration_max *= 0.8
 		1:
 			stats.max_hp = int(stats.max_hp * 1.4)
 			stats.current_hp = stats.max_hp
 			stats.defense += 3
-			enemy.move_speed *= 0.7
 			enemy.charge_duration_min *= 1.25
 			enemy.charge_duration_max *= 1.25
 		2:
 			enemy.attack_range = 9.0
 			enemy.keep_distance = true
 
+	if is_boss:
+		stats.character_name = "Boss " + stats.character_name
+		stats.max_hp *= 2
+		stats.current_hp = stats.max_hp
+		stats.strength = ceili(stats.get_attack_power() * 1.5) - stats.get_weapon_power()
+		stats.defense = ceili(stats.defense * 1.5)
+
 	# Collision
 	var col = CollisionShape3D.new()
 	var shape = CapsuleShape3D.new()
-	shape.radius = 0.4
-	shape.height = 1.4
+	var size_multiplier := 1.4 if is_boss else 1.0
+	shape.radius = 0.4 * size_multiplier
+	shape.height = 1.4 * size_multiplier
 	col.shape = shape
-	col.position.y = 0.7
+	col.position.y = 0.7 * size_multiplier
 	enemy.add_child(col)
 
 	# Mesh
 	var mesh_inst = MeshInstance3D.new()
 	var capsule = CapsuleMesh.new()
-	capsule.radius = 0.4
-	capsule.height = 1.4
+	capsule.radius = 0.4 * size_multiplier
+	capsule.height = 1.4 * size_multiplier
 	mesh_inst.mesh = capsule
 	var mat = StandardMaterial3D.new()
 	var enemy_colors = [Color(0.8, 0.2, 0.2), Color(0.6, 0.3, 0.1), Color(0.5, 0.5, 0.6), Color(0.3, 0.7, 0.3)]
 	mat.albedo_color = enemy_colors[index % enemy_colors.size()]
 	mesh_inst.set_surface_override_material(0, mat)
-	mesh_inst.position.y = 0.7
+	mesh_inst.position.y = 0.7 * size_multiplier
 	enemy.add_child(mesh_inst)
 
 	# HP bar
 	_add_hp_bar(enemy, Color(1.0, 0.6, 0.0))
+	if is_boss:
+		enemy.get_node("HPBar").position.y = 2.2 * size_multiplier
 
 	return enemy
 
@@ -543,7 +611,13 @@ func _input(event: InputEvent) -> void:
 		GameState.NORMAL:
 			_handle_normal_input(event)
 		GameState.COMMAND_MENU:
-			if command_menu.handle_input(event):
+			if event.is_action_pressed("tactics_prev_char"):
+				_cycle_command_actor(-1)
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed("tactics_next_char"):
+				_cycle_command_actor(1)
+				get_viewport().set_input_as_handled()
+			elif command_menu.handle_input(event):
 				get_viewport().set_input_as_handled()
 		GameState.TARGET_SELECT:
 			_handle_target_select_input(event)
@@ -563,21 +637,25 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 func _set_game_state(new_state: GameState) -> void:
+	var action_target_view := new_state == GameState.TARGET_SELECT and command_menu.is_open
+	if camera_controller.target_view_active and not action_target_view:
+		camera_controller.end_target_view()
+	elif action_target_view and not camera_controller.target_view_active:
+		camera_controller.begin_target_view()
 	game_state = new_state
+	if new_state != GameState.COMMAND_MENU:
+		if command_cursor_tween and command_cursor_tween.is_valid():
+			command_cursor_tween.kill()
+		command_cursor.visible = false
 	# Pause while any menu is open
 	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible or skill_grid.visible or save_picker.visible
+	camera_controller.process_mode = Node.PROCESS_MODE_ALWAYS if command_menu.is_open else Node.PROCESS_MODE_PAUSABLE
 
 func _on_save_slot_chosen(slot: int) -> void:
 	var result := saves.read_slot(slot)
 	if result["ok"]:
 		_restore_checkpoint(result)
-	elif result.get("empty", false):
-		var data := saves.capture(current_stage, party_leader_index, party, items)
-		var written := saves.write_slot(slot, data)
-		if not written["ok"]:
-			save_picker.show_error(written["error"])
-			return
-	else:
+	elif not result.get("empty", false):
 		save_picker.show_error(result["error"])
 		return
 	active_save_slot = slot
@@ -601,8 +679,8 @@ func _restore_checkpoint(checkpoint: Dictionary) -> void:
 		items[item_id]["count"] = checkpoint["items"][item_id]
 	_update_stage_display()
 	_update_item_stock()
-	arena.reset_portal()
-	_spawn_enemies()
+	_clear_enemies()
+	arena.activate_portal()
 	camera_controller.snap_to_target()
 
 func _save_checkpoint() -> void:
@@ -611,10 +689,26 @@ func _save_checkpoint() -> void:
 	var data := saves.capture(current_stage, party_leader_index, party, items)
 	var result := saves.write_slot(active_save_slot, data)
 	if not result["ok"]:
+		_hide_save_confirmation()
 		save_notice.text = "Autosave failed: %s" % result["error"]
 		push_error(save_notice.text)
 	else:
 		save_notice.text = ""
+		_show_save_confirmation()
+
+func _show_save_confirmation() -> void:
+	_hide_save_confirmation()
+	save_confirmation.modulate.a = 1.0
+	save_confirmation.visible = true
+	save_confirmation_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	save_confirmation_tween.tween_interval(1.5)
+	save_confirmation_tween.tween_property(save_confirmation, "modulate:a", 0.0, 0.5)
+	save_confirmation_tween.tween_callback(save_confirmation.hide)
+
+func _hide_save_confirmation() -> void:
+	if save_confirmation_tween and save_confirmation_tween.is_valid():
+		save_confirmation_tween.kill()
+	save_confirmation.visible = false
 
 func _reset_member_for_arena(member: PlayerCharacter, index: int) -> void:
 	member.shell_remaining = 0.0
@@ -635,15 +729,10 @@ func _handle_normal_input(event: InputEvent) -> void:
 	if event.is_action_pressed("action_confirm"):
 		var leader = party[party_leader_index]
 		if is_instance_valid(leader) and leader.state != PlayerCharacter.State.DEAD:
-			# Cancel any in-progress charge.
-			leader.cancel_charge()
-			# Set available actions based on leader capabilities
-			var available_actions: Array[String] = ["Attack", "Item"]
-			if not SpellBook.available_schools(leader.stats).is_empty():
-				available_actions.insert(1, "Magic")
-			command_menu.actions = available_actions
-			command_menu.open_menu()
+			command_actor_index = party_leader_index
+			_open_actor_menu()
 			_set_game_state(GameState.COMMAND_MENU)
+			_move_command_cursor(false)
 	elif event.is_action_pressed("enemy_select_next") or event.is_action_pressed("enemy_select_prev"):
 		# Enter enemy selection mode
 		var alive_enemies = _get_alive_enemies()
@@ -676,18 +765,18 @@ func _handle_target_select_input(event: InputEvent) -> void:
 		selected_enemy_index = (selected_enemy_index - 1 + alive_enemies.size()) % alive_enemies.size()
 		_show_enemy_info(alive_enemies[selected_enemy_index])
 	elif event.is_action_pressed("action_confirm"):
-		var leader = party[party_leader_index]
+		var actor = party[command_actor_index if command_menu.is_open else party_leader_index]
 		selected_enemy_index = mini(selected_enemy_index, alive_enemies.size() - 1)
 		var target = alive_enemies[selected_enemy_index]
 		if pending_item_id.begins_with("magic:"):
 			var spell := SpellBook.definition(StringName(pending_item_id.trim_prefix("magic:")))
-			if not _manual_spell_target_valid(leader, spell, target):
+			if not _manual_spell_target_valid(actor, spell, target):
 				return
-			leader.start_charge(pending_item_id, target, spell["charge_time"])
+			actor.start_charge(pending_item_id, target, spell["charge_time"])
 			pending_item_id = ""
 		else:
 			# Normal attack
-			leader.start_charge("attack", target, 1.5)
+			actor.start_charge("attack", target, PlayerCharacter.ATTACK_CHARGE_DURATION)
 		command_menu.close_menu()
 		_set_game_state(GameState.NORMAL)
 		enemy_info.hide_panel()
@@ -709,10 +798,10 @@ func _handle_party_target_select_input(event: InputEvent) -> void:
 		character_info.selected_index = selected_party_index
 	elif event.is_action_pressed("action_confirm"):
 		if pending_item_id.begins_with("magic:"):
-			var leader := party[party_leader_index]
+			var actor := party[command_actor_index]
 			var spell := SpellBook.definition(StringName(pending_item_id.trim_prefix("magic:")))
-			if _manual_spell_target_valid(leader, spell, party[selected_party_index]):
-				leader.start_charge(pending_item_id, party[selected_party_index], spell["charge_time"])
+			if _manual_spell_target_valid(actor, spell, party[selected_party_index]):
+				actor.start_charge(pending_item_id, party[selected_party_index], spell["charge_time"])
 				command_menu.close_menu()
 				_set_game_state(GameState.NORMAL)
 				selection_cursor.visible = false
@@ -748,8 +837,8 @@ func _use_item_on_party_member(index: int) -> void:
 	var target = party[index]
 	if not is_instance_valid(target):
 		return
-	var leader := party[party_leader_index]
-	if TacticsEngine.is_target_reserved(target, leader, party):
+	var actor := party[command_actor_index]
+	if TacticsEngine.is_target_reserved(target, actor, party):
 		return
 	# Revive targets dead characters, other items target alive ones
 	if pending_item_id == "revive":
@@ -768,8 +857,7 @@ func _use_item_on_party_member(index: int) -> void:
 	# Deduct item
 	item["count"] -= 1
 
-	# Start charge on the leader with the item action
-	leader.start_charge("item:" + pending_item_id, target, 0.75)
+	actor.start_charge("item:" + pending_item_id, target, PlayerCharacter.ITEM_CHARGE_DURATION)
 
 	command_menu.close_menu()
 	_set_game_state(GameState.NORMAL)
@@ -820,7 +908,7 @@ func _handle_tactics(delta: float) -> void:
 					var item_id = result["action"].trim_prefix("item:")
 					if items.has(item_id):
 						items[item_id]["count"] -= 1
-			member.tactic_cooldown = member.tactic_delay + randf_range(0.3, 1.0)
+			member.tactic_cooldown = PlayerCharacter.TACTIC_DELAY
 
 func _find_nearest_enemy(pos: Vector3) -> Enemy:
 	var nearest: Enemy = null
@@ -863,6 +951,8 @@ func _update_selection_cursor() -> void:
 
 func _show_enemy_info(enemy: Enemy) -> void:
 	enemy_info.show_enemy(enemy)
+	if camera_controller.target_view_active:
+		camera_controller.focus_target(enemy)
 
 func _cycle_leader(direction: int) -> void:
 	# Find next alive party member
@@ -888,6 +978,24 @@ func _switch_leader(new_index: int) -> void:
 	# Glide camera to new leader (don't snap)
 	camera_controller.follow_target = party[party_leader_index]
 
+func _open_actor_menu() -> void:
+	var actions: Array[String] = ["Attack", "Item"]
+	if not SpellBook.available_schools(party[command_actor_index].stats).is_empty():
+		actions.insert(1, "Magic")
+	command_menu.actions = actions
+	command_menu.open_menu()
+
+func _cycle_command_actor(direction: int) -> void:
+	var index := command_actor_index
+	for i in range(party.size()):
+		index = (index + direction + party.size()) % party.size()
+		if is_instance_valid(party[index]) and party[index].state != PlayerCharacter.State.DEAD:
+			if index != command_actor_index:
+				command_actor_index = index
+				_open_actor_menu()
+				_move_command_cursor(true)
+			return
+
 func _on_action_selected(action: String) -> void:
 	if action == "attack":
 		var alive_enemies = _get_alive_enemies()
@@ -905,20 +1013,20 @@ func _on_action_selected(action: String) -> void:
 			item_list.append({"id": key, "name": items[key]["name"], "count": items[key]["count"]})
 		command_menu.open_submenu(item_list)
 	elif action == "magic":
-		var leader = party[party_leader_index]
+		var actor = party[command_actor_index]
 		var schools: Array[Dictionary] = []
-		for school in SpellBook.available_schools(leader.stats):
+		for school in SpellBook.available_schools(actor.stats):
 			schools.append({"id": String(school), "name": SkillGrid.job_definition(school)["name"], "kind": "school"})
 		command_menu.open_submenu(schools)
 
 func _on_magic_school_selected(school_id: String) -> void:
-	var leader := party[party_leader_index]
+	var actor := party[command_actor_index]
 	var spells: Array[Dictionary] = []
 	for spell in SpellBook.SPELLS:
 		if spell["school"] != StringName(school_id):
 			continue
-		var learned := SpellBook.is_learned(leader.stats, spell["id"])
-		var affordable: bool = leader.stats.current_mp >= spell["mp_cost"]
+		var learned := SpellBook.is_learned(actor.stats, spell["id"])
+		var affordable: bool = actor.stats.current_mp >= spell["mp_cost"]
 		var suffix := " (unlearned)" if not learned else (" (not enough MP)" if not affordable else "")
 		spells.append({
 			"id": String(spell["id"]), "name": spell["name"] + suffix,
@@ -934,9 +1042,9 @@ func _on_item_selected(item_id: String) -> void:
 	character_info.selected_index = selected_party_index
 
 func _on_magic_selected(spell_id: String) -> void:
-	var leader := party[party_leader_index]
+	var actor := party[command_actor_index]
 	var spell := SpellBook.definition(StringName(spell_id))
-	if spell.is_empty() or not SpellBook.is_learned(leader.stats, StringName(spell_id)) or leader.stats.current_mp < spell["mp_cost"]:
+	if spell.is_empty() or not SpellBook.is_learned(actor.stats, StringName(spell_id)) or actor.stats.current_mp < spell["mp_cost"]:
 		return
 	pending_item_id = "magic:" + spell_id
 	if spell["target"] in [&"ally", &"ko_ally"]:
@@ -1068,8 +1176,14 @@ func _on_enemy_died(enemy: Enemy) -> void:
 	# Check if all enemies are dead
 	var alive = _get_alive_enemies()
 	if alive.is_empty():
-		# Victory! Activate portal
-		arena.activate_portal()
+		# The final attack awards EXP and MP after the death signal returns.
+		_open_portal_and_save.call_deferred(current_stage)
+
+func _open_portal_and_save(stage: int) -> void:
+	if stage != current_stage or arena.portal_active or not _get_alive_enemies().is_empty():
+		return
+	arena.activate_portal()
+	_save_checkpoint()
 
 func _on_character_died(character: PlayerCharacter) -> void:
 	# Check if all party members are dead
@@ -1092,7 +1206,6 @@ func _on_portal_entered() -> void:
 	current_stage += 1
 	_update_stage_display()
 	_advance_stage()
-	_save_checkpoint()
 
 func _advance_stage() -> void:
 	# Fully heal the party between arenas and award clear EXP to survivors.
@@ -1138,7 +1251,7 @@ func _game_over() -> void:
 func _finish_game_over() -> void:
 	is_game_over = false
 	game_over_label.visible = false
-	current_stage = 1
+	current_stage -= (current_stage - 1) % 10
 	_update_stage_display()
 	for i in range(party.size()):
 		if is_instance_valid(party[i]):

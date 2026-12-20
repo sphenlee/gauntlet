@@ -20,6 +20,8 @@ func _run() -> void:
 	game.party[0].stats.current_hp = 25
 	game.pending_item_id = "potion"
 	game._use_item_on_party_member(0)
+	_check(is_equal_approx(game.party[0].charge_duration, 0.45), "Manual item use should charge for 0.45 seconds")
+	game.party[0].cancel_charge()
 	await process_frame
 	await process_frame
 	_check(game.item_stock.text.contains("Potion 2/3"), "Manual item use should update the stock")

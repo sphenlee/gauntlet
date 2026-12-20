@@ -123,7 +123,7 @@ func _build_portal() -> void:
 func activate_portal() -> void:
 	portal_active = true
 	portal.visible = true
-	portal.monitoring = true
+	portal.set_deferred("monitoring", true)
 
 func reset_portal() -> void:
 	portal_active = false

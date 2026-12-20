@@ -27,7 +27,10 @@ func _run() -> void:
 	_check(later_stage_enemy.stats.character_name == "Goblin (Stage 5)", "Enemy name should identify its arena stage")
 	later_stage_enemy.free()
 	game.free()
+	_test_enemy_speeds()
 	_test_encounters()
+	await _test_boss_encounters()
+	_test_game_over_restart()
 
 	if failures == 0:
 		print("Arena progression tests passed")
@@ -40,6 +43,24 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		failures += 1
 		push_error(message)
+
+func _test_enemy_speeds() -> void:
+	var game := GameManager.new()
+	var initial_speeds: Array[float] = []
+	var previous_speeds := [3.96, 2.31, 3.3, 3.3]
+	for index in range(4):
+		var enemy := game._create_enemy(index)
+		initial_speeds.append(enemy.move_speed)
+		_check(enemy.move_speed >= previous_speeds[index] * 0.7 and enemy.move_speed <= previous_speeds[index] * 0.8, "Each species should move about 25% slower than before")
+		enemy.free()
+	_check(initial_speeds[0] > initial_speeds[2] and initial_speeds[2] > initial_speeds[3] and initial_speeds[3] > initial_speeds[1], "All species should have distinct speeds: Goblin, Archer, Slime, Orc")
+	for stage in [5, 100]:
+		game.current_stage = stage
+		for index in range(4):
+			var enemy := game._create_enemy(index)
+			_check(is_equal_approx(enemy.move_speed, initial_speeds[index]), "Species movement speeds should stay fixed at every stage")
+			enemy.free()
+	game.free()
 
 func _test_encounters() -> void:
 	var game := GameManager.new()
@@ -58,7 +79,7 @@ func _test_encounters() -> void:
 	archer.charge_target = game.party[0]
 	archer.charge_duration = 100.0
 	archer._handle_charging(0.1)
-	_check(archer.velocity.x > 0.0, "An archer should retreat from a nearby target while charging")
+	_check(is_equal_approx(archer.velocity.x, archer.move_speed), "An archer should retreat at its species speed while charging")
 	var fired: Array[Node3D] = []
 	archer.ranged_attack.connect(func(_enemy, target): fired.append(target))
 	archer._execute_attack()
@@ -79,4 +100,81 @@ func _test_encounters() -> void:
 		previous = template
 		if stage % 2 == 0:
 			_check(game.enemies[0].position.distance_to(game.enemies[1].position) <= SpellBook.AREA_RADIUS, "Clustered formations should allow area hits")
+	game.queue_free()
+
+func _test_boss_encounters() -> void:
+	var game := GameManager.new()
+	game.show_startup_picker = false
+	root.add_child(game)
+	game.set_process(false)
+	game.current_stage = 10
+	for index in range(4):
+		var regular := game._create_enemy(index)
+		var boss := game._create_enemy(index, true)
+		_check(boss.is_boss and boss.stats.character_name == "Boss " + regular.stats.character_name, "Boss should be identified as the underlying species")
+		_check(boss.stats.max_hp == regular.stats.max_hp * 2 and boss.stats.current_hp == boss.stats.max_hp, "Boss HP should be doubled and full")
+		_check(boss.stats.get_attack_power() == ceili(regular.stats.get_attack_power() * 1.5) and boss.stats.defense == ceili(regular.stats.defense * 1.5), "Boss attack and defense should be 50% higher")
+		_check(boss.move_speed == regular.move_speed and boss.attack_range == regular.attack_range and boss.keep_distance == regular.keep_distance, "Boss should retain its species behavior")
+		regular.free()
+		boss.free()
+
+	var counts := {}
+	var species := {}
+	var seed_with_companion := -1
+	for iteration in range(40):
+		seed(iteration)
+		game._spawn_enemies()
+		if game.enemies.size() > 1:
+			seed_with_companion = iteration
+		var bosses := 0
+		for enemy in game.enemies:
+			if enemy.is_boss:
+				bosses += 1
+				species[enemy.stats.character_name] = true
+		_check(bosses == 1 and game.enemies.size() >= 1 and game.enemies.size() <= 3, "Boss stage must spawn exactly one boss and up to two regular enemies")
+		counts[game.enemies.size() - 1] = true
+	_check(counts.size() == 3 and species.size() == 4, "Boss encounters should allow all regular enemy counts and species")
+
+	if seed_with_companion >= 0:
+		seed(seed_with_companion)
+		game._spawn_enemies()
+		game.arena.reset_portal()
+		game.enemies[0].take_hit(100000)
+		_check(not game.arena.portal_active, "Defeating the boss alone must not open the portal while other enemies live")
+		for enemy in game.enemies.slice(1):
+			enemy.take_hit(100000)
+		await process_frame
+		_check(game.arena.portal_active, "Defeating every boss-stage enemy should open the portal")
+	game.current_stage = 20
+	game._spawn_enemies()
+	_check(game.enemies[0].is_boss and game.enemies.size() <= 3, "Every tenth stage should spawn a boss encounter")
+	game.current_stage = 11
+	game._spawn_enemies()
+	for enemy in game.enemies:
+		_check(not enemy.is_boss, "Ordinary stages must not spawn bosses")
+	game.queue_free()
+
+func _test_game_over_restart() -> void:
+	var game := GameManager.new()
+	game.show_startup_picker = false
+	root.add_child(game)
+	game.set_process(false)
+	for pair in [[1, 1], [9, 1], [10, 1], [11, 11], [15, 11], [20, 11], [21, 21], [35, 31]]:
+		game.current_stage = pair[0]
+		game.party[0].stats.skill_points = 123
+		game.party[0].stats.current_hp = 0
+		game.party[0].stats.current_mp = 0
+		game.party[0].state = PlayerCharacter.State.DEAD
+		game.items["potion"]["count"] = 0
+		game._finish_game_over()
+		_check(game.current_stage == pair[1] and game.stage_label.text == "Stage %d" % pair[1], "Game over should return to the stage after the last passed boss")
+		_check(game.party[0].stats.current_hp == game.party[0].stats.max_hp and game.party[0].stats.current_mp == game.party[0].stats.max_mp and game.party[0].state == PlayerCharacter.State.IDLE, "Game over should restore the party")
+		_check(game.party[0].stats.skill_points == 123 and game.items["potion"]["count"] == game.items["potion"]["max"], "Game over should retain progression and replenish items")
+		_check(not game.arena.portal_active and game.enemies.size() > 0, "Restart should begin a fresh encounter")
+	game.current_stage = 15
+	for member in game.party:
+		member.take_hit(100000)
+	_check(game.is_game_over and game.game_over_label.visible, "Defeating the entire party should start game over")
+	game._process(game.game_over_delay)
+	_check(not game.is_game_over and game.current_stage == 11 and not game.game_over_label.visible, "Game-over countdown should restart at the post-boss stage")
 	game.queue_free()

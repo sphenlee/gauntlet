@@ -49,6 +49,22 @@ func _run() -> void:
 	_check(_selection_visible(editor), "Wrapping to the last condition should keep it visible")
 	_press(editor, &"action_cancel")
 
+	var new_conditions: Array = Tactic.VULNERABLE_ELEMENTS.keys()
+	new_conditions.append_array([Tactic.Condition.ENEMY_HIGHEST_HP, Tactic.Condition.ENEMY_LOWEST_HP, Tactic.Condition.ENEMY_SLEEPING, Tactic.Condition.ENEMY_BLINDED, Tactic.Condition.ENEMY_NOT_SLEEPING])
+	for condition in new_conditions:
+		_check(Tactic.condition_is_enemy(condition), "New condition should be classified as an enemy condition")
+		_press(editor, &"action_confirm")
+		var index := Tactic.all_conditions().find(condition)
+		_check(index >= 0, "New condition should appear in the picker")
+		if index >= 0:
+			editor.picker_index = index
+			editor._update_picker_cursor()
+			_check(editor.picker_list.get_child(index).text.contains(Tactic.condition_name(condition)), "Picker should display the condition name")
+			_press(editor, &"action_confirm")
+			_check(game.party[0].tactics[0].condition == condition and game.party[0].tactics[0].enabled, "Choosing the condition should configure and enable the tactic")
+		else:
+			_press(editor, &"action_cancel")
+
 	var stats := game.party[0].stats
 	stats.primary_job = &"red_mage"
 	stats.secondary_job = &"green_mage"

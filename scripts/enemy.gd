@@ -14,11 +14,12 @@ enum State { IDLE, CHARGING, ACTING, DEAD }
 const DamageResolver = preload("res://resources/combat_damage.gd")
 
 @export var stats: CharacterStats
-@export var move_speed: float = 4.0
+@export var move_speed: float = 2.5
 @export var attack_range: float = 2.0
 @export var charge_duration_min: float = 1.5
 @export var charge_duration_max: float = 3.0
 @export var keep_distance: bool = false
+var is_boss: bool = false
 @export var affinities: Dictionary[StringName, int]:
 	get:
 		return _affinities.duplicate()

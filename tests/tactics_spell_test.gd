@@ -30,6 +30,45 @@ func _input(editor: TacticsEditor, action: StringName) -> void:
 	event.pressed = true
 	editor.handle_input(event)
 
+func _test_action_pacing() -> void:
+	var actor := game.party[0]
+	var enemy := game.enemies[0]
+	var saved_hp := enemy.stats.current_hp
+	enemy.stats.current_hp = 1000
+	for member in game.party:
+		member.tactic_cooldown = 100.0
+	actor.tactic_cooldown = 0.0
+	game._handle_tactics(0.0)
+	_check(actor.charge_action == "attack" and is_equal_approx(actor.charge_duration, 0.6), "Tactics should charge attacks for 0.6 seconds")
+	for action in [Tactic.Action.ITEM_POTION, Tactic.Action.ITEM_HI_POTION, Tactic.Action.ITEM_REVIVE]:
+		var result := TacticsEngine._build_action(action, actor)
+		_check(is_equal_approx(result["charge_time"], 0.45), "Every tactic item should charge for 0.45 seconds")
+
+	actor._execute_action()
+	actor._handle_acting(actor.acting_duration / 2.0)
+	game._handle_tactics(2.0)
+	_check(actor.state == PlayerCharacter.State.ACTING, "Tactics must not select an action during the animation")
+	actor._handle_acting(actor.acting_duration / 2.0)
+	game._handle_tactics(0.99)
+	_check(actor.state == PlayerCharacter.State.IDLE, "Tactics must wait one second after the animation")
+	game._handle_tactics(0.02)
+	_check(actor.state == PlayerCharacter.State.CHARGING and actor.charge_action == "attack", "Tactics should select the next action after the delay")
+
+	actor.cancel_charge()
+	actor.start_charge("item:potion", actor, 0.45)
+	_check(actor.state == PlayerCharacter.State.CHARGING and actor.charge_action == "item:potion", "Manual commands should bypass the tactics cooldown")
+	actor._execute_action()
+	actor._handle_acting(actor.acting_duration)
+	game._handle_tactics(0.99)
+	_check(actor.state == PlayerCharacter.State.IDLE, "Manually selected actions must also reset the post-animation delay")
+	game._handle_tactics(0.02)
+	_check(actor.state == PlayerCharacter.State.CHARGING, "Tactics should resume after a manual action's delay")
+	actor.cancel_charge()
+	actor.set_last_enemy_target(null)
+	enemy.stats.current_hp = saved_hp
+	for member in game.party:
+		member.tactic_cooldown = 0.0
+
 func _test_leader_target() -> void:
 	var leader := game.party[0]
 	var follower := game.party[1]
@@ -183,14 +222,143 @@ func _test_situational_conditions() -> void:
 	for enemy in [first, second, dead]:
 		enemy.queue_free()
 
+func _test_vulnerable_conditions() -> void:
+	var actor := game.party[0]
+	var enemy := game._create_enemy(0)
+	var dead := game._create_enemy(0)
+	game.add_child(enemy)
+	game.add_child(dead)
+	enemy.set_physics_process(false)
+	dead.set_physics_process(false)
+	dead.state = Enemy.State.DEAD
+	var enemies: Array[Enemy] = [dead, enemy]
+	var tactic := Tactic.new()
+	tactic.enabled = true
+	tactic.action = Tactic.Action.ATTACK
+	var tactics: Array[Tactic] = [tactic]
+	var fallback := Tactic.new()
+	fallback.enabled = true
+	fallback.condition = Tactic.Condition.ENEMY_ANY
+	fallback.action = Tactic.Action.ATTACK
+	var with_fallback: Array[Tactic] = [tactic, fallback]
+	for condition in Tactic.VULNERABLE_ELEMENTS:
+		tactic.condition = condition
+		var element: StringName = Tactic.VULNERABLE_ELEMENTS[condition]
+		_check(Tactic.condition_is_enemy(condition) and condition in Tactic.all_conditions(), "Vulnerability condition should be a selectable enemy condition")
+		var empty: Dictionary[StringName, int] = {}
+		enemy.set_affinities(empty)
+		_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).get("target") == enemy, "Missing %s affinity should be vulnerable" % element)
+		for affinity in [CombatDamage.Affinity.NEUTRAL, CombatDamage.Affinity.WEAK, CombatDamage.Affinity.RESISTANT, CombatDamage.Affinity.IMMUNE, CombatDamage.Affinity.ABSORB]:
+			var affinities: Dictionary[StringName, int] = {element: affinity}
+			enemy.set_affinities(affinities)
+			var result := TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items)
+			if affinity in [CombatDamage.Affinity.IMMUNE, CombatDamage.Affinity.ABSORB]:
+				_check(result.is_empty(), "Immune or absorbing enemies must not match %s vulnerability" % element)
+				_check(TacticsEngine.evaluate(actor, with_fallback, game.party, enemies, actor, game.items).get("target") == enemy, "A nonmatching vulnerability should fall through")
+			else:
+				_check(result.get("target") == enemy, "Neutral, weak and resistant enemies should match %s vulnerability" % element)
+	enemy.queue_free()
+	dead.queue_free()
+
+func _test_hp_and_status_conditions() -> void:
+	var actor := game.party[0]
+	var first := game._create_enemy(0)
+	var second := game._create_enemy(0)
+	var dead := game._create_enemy(0)
+	for enemy in [first, second, dead]:
+		game.add_child(enemy)
+		enemy.set_physics_process(false)
+	first.stats.max_hp = 200
+	first.stats.current_hp = 80
+	second.stats.max_hp = 100
+	second.stats.current_hp = 60
+	dead.stats.current_hp = 1000
+	dead.state = Enemy.State.DEAD
+	var enemies: Array[Enemy] = [first, dead, second]
+	var tactic := Tactic.new()
+	tactic.enabled = true
+	tactic.action = Tactic.Action.ATTACK
+	var tactics: Array[Tactic] = [tactic]
+	tactic.condition = Tactic.Condition.ENEMY_HIGHEST_HP
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).get("target") == first, "Highest HP should use current amount, not percentage or dead enemies")
+	tactic.condition = Tactic.Condition.ENEMY_LOWEST_HP
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).get("target") == second, "Lowest HP should use current amount, not percentage")
+	second.stats.current_hp = 80
+	for condition in [Tactic.Condition.ENEMY_HIGHEST_HP, Tactic.Condition.ENEMY_LOWEST_HP]:
+		tactic.condition = condition
+		var target = TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).get("target")
+		_check(target == first or target == second, "Equal HP should select either living enemy")
+	second.stats.current_hp = 60
+	var reserver := game.party[1]
+	reserver.start_charge("item:potion", first, 10.0)
+	var fallback := Tactic.new()
+	fallback.enabled = true
+	fallback.condition = Tactic.Condition.ENEMY_ANY
+	fallback.action = Tactic.Action.ATTACK
+	var with_fallback: Array[Tactic] = [tactic, fallback]
+	tactic.condition = Tactic.Condition.ENEMY_HIGHEST_HP
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).is_empty(), "An ineligible highest-HP target must not advance to the next enemy")
+	_check(TacticsEngine.evaluate(actor, with_fallback, game.party, enemies, actor, game.items).get("target") == second, "An ineligible highest-HP target should fall through to the next tactic")
+	reserver.cancel_charge()
+	reserver.start_charge("item:potion", second, 10.0)
+	tactic.condition = Tactic.Condition.ENEMY_LOWEST_HP
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).is_empty(), "An ineligible lowest-HP target must not advance to the next enemy")
+	_check(TacticsEngine.evaluate(actor, with_fallback, game.party, enemies, actor, game.items).get("target") == first, "An ineligible lowest-HP target should fall through to the next tactic")
+	reserver.cancel_charge()
+
+	var saved_job := actor.stats.primary_job
+	var saved_mp := actor.stats.current_mp
+	actor.stats.primary_job = &"blue_mage"
+	actor.stats.learned_skill_ids.append(&"1_blue_mage_spell_sleep")
+	actor.stats.current_mp = 50
+	first.sleep_remaining = 1.0
+	tactic.condition = Tactic.Condition.ENEMY_HIGHEST_HP
+	tactic.action = Tactic.Action.SPELL
+	tactic.spell_id = &"sleep"
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).is_empty(), "An already sleeping highest-HP enemy must not redirect Sleep to another enemy")
+	_check(TacticsEngine.evaluate(actor, with_fallback, game.party, enemies, actor, game.items).get("target") == second, "An ineffective spell should fall through to the next tactic")
+	actor.stats.primary_job = saved_job
+	actor.stats.current_mp = saved_mp
+	actor.stats.learned_skill_ids.erase(&"1_blue_mage_spell_sleep")
+	tactic.action = Tactic.Action.ATTACK
+	tactic.spell_id = &""
+
+	first.sleep_remaining = 0.0
+	first.darkness_remaining = 1.0
+	second.sleep_remaining = 1.0
+	second.darkness_remaining = 0.0
+	dead.sleep_remaining = 1.0
+	dead.darkness_remaining = 1.0
+	for entry in [[Tactic.Condition.ENEMY_SLEEPING, second], [Tactic.Condition.ENEMY_BLINDED, first], [Tactic.Condition.ENEMY_NOT_SLEEPING, first]]:
+		tactic.condition = entry[0]
+		_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).get("target") == entry[1], "Status condition should match the appropriate living enemy")
+	first.sleep_remaining = 1.0
+	second.darkness_remaining = 1.0
+	tactic.condition = Tactic.Condition.ENEMY_SLEEPING
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).get("target") == first, "Sleep and blindness can match simultaneously")
+	tactic.condition = Tactic.Condition.ENEMY_NOT_SLEEPING
+	_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).is_empty(), "Not sleeping should not match sleeping or dead enemies")
+	first.sleep_remaining = 0.0
+	first.darkness_remaining = 0.0
+	second.sleep_remaining = 0.0
+	second.darkness_remaining = 0.0
+	for condition in [Tactic.Condition.ENEMY_SLEEPING, Tactic.Condition.ENEMY_BLINDED]:
+		tactic.condition = condition
+		_check(TacticsEngine.evaluate(actor, tactics, game.party, enemies, actor, game.items).is_empty(), "Expired statuses and dead enemies must not match")
+	for enemy in [first, second, dead]:
+		enemy.queue_free()
+
 func _run() -> void:
 	game = GameManager.new()
 	game.show_startup_picker = false
 	root.add_child(game)
 	game.set_process(false)
+	_test_action_pacing()
 	_test_leader_target()
 	_test_weakness_conditions()
 	_test_situational_conditions()
+	_test_vulnerable_conditions()
+	_test_hp_and_status_conditions()
 	var caster := game.party[2]
 	var legacy := Tactic.new()
 	legacy.enabled = true
