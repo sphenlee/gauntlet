@@ -7,6 +7,7 @@ var container: VBoxContainer
 var selected_index: int = -1  # -1 = no selection
 
 func setup(p_party: Array[PlayerCharacter]) -> void:
+	GoStyle.style_hud_panel(self)
 	container = VBoxContainer.new()
 	container.add_theme_constant_override("separation", 4)
 	add_child(container)
@@ -44,19 +45,18 @@ func _build_rows() -> void:
 		row.add_child(charge_container)
 
 		# Name
-		var name_label = Label.new()
+		var name_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
 		name_label.name = "NameLabel"
 		name_label.text = character.stats.character_name
-		name_label.add_theme_font_size_override("font_size", 13)
 		name_label.custom_minimum_size = Vector2(80, 0)
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SelectionChevron.attach(name_label)
 		row.add_child(name_label)
 
-		var status_label := Label.new()
+		var status_label := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
 		status_label.name = "StatusLabel"
 		status_label.text = "SH"
 		status_label.tooltip_text = "Shell: increased defense"
-		status_label.add_theme_color_override("font_color", Color(0.5, 0.85, 1.0))
 		status_label.visible = false
 		row.add_child(status_label)
 
@@ -87,22 +87,25 @@ func _build_rows() -> void:
 		character.charge_changed.connect(_on_character_charge_changed)
 
 func _make_bar_with_label(bar_name: String, label_name: String, max_val: float, val: float, min_size: Vector2, text: String) -> Control:
-	# Wrapper Control that stacks a ProgressBar and a Label on top
+	# Wrapper Control that stacks a bar and a Label on top
 	var wrapper = Control.new()
 	wrapper.custom_minimum_size = min_size
 
-	var bar = ProgressBar.new()
+	var bar = GoBar.new()
 	bar.name = bar_name
-	bar.max_value = max_val
-	bar.value = val
-	bar.show_percentage = false
+	bar.readout = GoBar.Readout.NONE
+	bar.thickness = int(min_size.y)
+	match bar_name:
+		"HPBar": bar.ink = GoUi.color(GoTheme.DANGER_FILL)
+		"MPBar": bar.ink = GoUi.color(GoTheme.INFO_FILL)
+		"ChargeBar": bar.ink = GoUi.color(GoTheme.WARNING_FILL)
+	bar.set_values(val, max_val, false)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	wrapper.add_child(bar)
 
-	var label = Label.new()
+	var label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_COMPACT))
 	label.name = label_name
 	label.text = text
-	label.add_theme_font_size_override("font_size", 11)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -124,11 +127,11 @@ func _process(_delta: float) -> void:
 			continue
 
 		# Find bars and labels inside wrapper Controls
-		var charge_bar = _find_child_recursive(row, "ChargeBar") as ProgressBar
+		var charge_bar = _find_child_recursive(row, "ChargeBar") as GoBar
 		var charge_label = _find_child_recursive(row, "ChargeLabel") as Label
-		var hp_bar = _find_child_recursive(row, "HPBar") as ProgressBar
+		var hp_bar = _find_child_recursive(row, "HPBar") as GoBar
 		var hp_label = _find_child_recursive(row, "HPLabel") as Label
-		var mp_bar = _find_child_recursive(row, "MPBar") as ProgressBar
+		var mp_bar = _find_child_recursive(row, "MPBar") as GoBar
 		var mp_label = _find_child_recursive(row, "MPLabel") as Label
 		var name_label = _find_child_recursive(row, "NameLabel") as Label
 		var status_label = _find_child_recursive(row, "StatusLabel") as Label
@@ -137,7 +140,7 @@ func _process(_delta: float) -> void:
 
 		# Update charge bar
 		if charge_bar:
-			charge_bar.value = character.get_charge_progress()
+			charge_bar.set_values(character.get_charge_progress(), 1.0, false)
 			if character.state == PlayerCharacter.State.ACTING:
 				charge_bar.modulate = Color.GREEN
 			elif character.state == PlayerCharacter.State.CHARGING:
@@ -149,29 +152,20 @@ func _process(_delta: float) -> void:
 
 		# Update HP
 		if hp_bar:
-			hp_bar.max_value = character.stats.max_hp
-			hp_bar.value = character.stats.current_hp
+			hp_bar.set_values(character.stats.current_hp, character.stats.max_hp, false)
 		if hp_label:
 			hp_label.text = "%d/%d" % [character.stats.current_hp, character.stats.max_hp]
 
 		# Update MP
 		if mp_bar:
-			mp_bar.max_value = character.stats.max_mp
-			mp_bar.value = character.stats.current_mp
+			mp_bar.set_values(character.stats.current_mp, character.stats.max_mp, false)
 		if mp_label:
 			mp_label.text = "%d/%d" % [character.stats.current_mp, character.stats.max_mp]
 
-		# Highlight leader and selection
+		# Highlight the leader independently of the current target.
 		if name_label:
-			var prefix = ""
-			if i == selected_index:
-				prefix = "> "
-				name_label.add_theme_color_override("font_color", Color.YELLOW)
-			elif character.is_leader:
-				name_label.add_theme_color_override("font_color", Color.CYAN)
-			else:
-				name_label.add_theme_color_override("font_color", Color.WHITE)
-			name_label.text = "%s%s" % [prefix, character.stats.character_name]
+			SelectionChevron.set_selected(name_label, i == selected_index)
+			name_label.text = character.stats.character_name
 
 		# Leader background highlight
 		var bg_style = row.get_theme_stylebox("panel") as StyleBoxFlat

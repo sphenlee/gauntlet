@@ -24,11 +24,12 @@ func _run() -> void:
 	_check(later_stage_enemy.stats.max_hp == 100, "Enemy HP should increase by 15 per stage")
 	_check(later_stage_enemy.stats.strength == 11, "Enemy strength should increase by 1 per stage")
 	_check(later_stage_enemy.stats.defense == 5, "Enemy defense should increase once every two stages")
-	_check(later_stage_enemy.stats.character_name == "Goblin (Stage 5)", "Enemy name should identify its arena stage")
+	_check(later_stage_enemy.stats.character_name == "Skeleton Minion (Stage 5)", "Enemy name should identify its arena stage")
 	later_stage_enemy.free()
 	game.free()
 	_test_enemy_speeds()
 	_test_encounters()
+	await _test_enemy_death_animation()
 	await _test_boss_encounters()
 	_test_game_over_restart()
 
@@ -53,7 +54,7 @@ func _test_enemy_speeds() -> void:
 		initial_speeds.append(enemy.move_speed)
 		_check(enemy.move_speed >= previous_speeds[index] * 0.7 and enemy.move_speed <= previous_speeds[index] * 0.8, "Each species should move about 25% slower than before")
 		enemy.free()
-	_check(initial_speeds[0] > initial_speeds[2] and initial_speeds[2] > initial_speeds[3] and initial_speeds[3] > initial_speeds[1], "All species should have distinct speeds: Goblin, Archer, Slime, Orc")
+	_check(initial_speeds[0] > initial_speeds[2] and initial_speeds[2] > initial_speeds[3] and initial_speeds[3] > initial_speeds[1], "All species should have distinct speeds: Skeleton Minion, Rogue, Mage, Warrior")
 	for stage in [5, 100]:
 		game.current_stage = stage
 		for index in range(4):
@@ -67,26 +68,36 @@ func _test_encounters() -> void:
 	game.show_startup_picker = false
 	root.add_child(game)
 	game.set_process(false)
-	var brute := game._create_enemy(1)
-	var archer := game._create_enemy(2)
-	var goblin := game._create_enemy(0)
-	_check(brute.stats.max_hp > goblin.stats.max_hp and brute.move_speed < archer.move_speed, "Brutes should be durable and slow")
-	_check(archer.keep_distance and archer.attack_range > 2.0, "Skeleton archers should fight at range")
-	game.add_child(archer)
-	archer.set_physics_process(false)
-	archer.position = Vector3(2, 0, 0)
+	var warrior := game._create_enemy(1)
+	var rogue := game._create_enemy(2)
+	var minion := game._create_enemy(0)
+	_check(warrior.stats.max_hp > minion.stats.max_hp and warrior.move_speed < rogue.move_speed, "Skeleton warriors should be durable and slow")
+	_check(rogue.keep_distance and rogue.attack_range > 2.0, "Skeleton rogues should fight at range")
+	for enemy in [warrior, rogue, minion]:
+		game.add_child(enemy)
+		enemy.set_physics_process(false)
+	_check_enemy_weapon_and_attack(warrior, "Skeleton_Axe", &"1H_Melee_Attack_Chop")
+	_check_enemy_weapon_and_attack(rogue, "Skeleton_Crossbow", &"1H_Ranged_Shoot")
+	_check_enemy_weapon_and_attack(minion, "Skeleton_Blade", &"1H_Melee_Attack_Slice_Horizontal")
+	rogue.position = Vector3(2, 0, 0)
 	game.party[0].position = Vector3.ZERO
-	archer.charge_target = game.party[0]
-	archer.charge_duration = 100.0
-	archer._handle_charging(0.1)
-	_check(is_equal_approx(archer.velocity.x, archer.move_speed), "An archer should retreat at its species speed while charging")
+	rogue.charge_target = game.party[0]
+	rogue.charge_duration = 100.0
+	rogue._handle_charging(0.1)
+	_check(is_equal_approx(rogue.velocity.x, rogue.move_speed), "A skeleton rogue should retreat at its species speed while charging")
 	var fired: Array[Node3D] = []
-	archer.ranged_attack.connect(func(_enemy, target): fired.append(target))
-	archer._execute_attack()
+	rogue.ranged_attack.connect(func(_enemy, target): fired.append(target))
+	rogue._execute_attack()
 	_check(fired.size() == 1 and fired[0] == game.party[0], "A ranged attack should signal its visual target")
-	brute.free()
-	archer.free()
-	goblin.free()
+	warrior.free()
+	rogue.free()
+	minion.free()
+	var mage := game._create_enemy(3)
+	game.add_child(mage)
+	mage.set_physics_process(false)
+	_check(mage.keep_distance and mage.attack_range > 2.0, "Skeleton mages should cast from range")
+	_check_enemy_weapon_and_attack(mage, "Skeleton_Staff", &"Spellcast_Shoot")
+	mage.free()
 	var previous := ""
 	for stage in range(4, 10):
 		game.current_stage = stage
@@ -101,6 +112,41 @@ func _test_encounters() -> void:
 		if stage % 2 == 0:
 			_check(game.enemies[0].position.distance_to(game.enemies[1].position) <= SpellBook.AREA_RADIUS, "Clustered formations should allow area hits")
 	game.queue_free()
+
+func _check_enemy_weapon_and_attack(enemy: Enemy, weapon_name: String, animation: StringName) -> void:
+	var weapon := enemy.get_node_or_null("Model/Rig/Skeleton3D/WeaponAttachment/Weapon")
+	_check(weapon != null and weapon.find_child(weapon_name, true, false) != null, "%s should display its %s" % [enemy.stats.character_name, weapon_name])
+	enemy._execute_attack()
+	_check(enemy.animation_player != null and enemy.animation_player.current_animation == animation, "%s should play its attack animation" % enemy.stats.character_name)
+	if enemy.animation_player and enemy.animation_player.has_animation(animation):
+		_check(is_equal_approx(enemy.acting_duration, enemy.animation_player.get_animation(animation).length), "The attack pose should last for the animation duration")
+
+func _test_enemy_death_animation() -> void:
+	var game := GameManager.new()
+	game.show_startup_picker = false
+	root.add_child(game)
+	game.set_process(false)
+	var enemy := game._create_enemy(0)
+	game.add_child(enemy)
+	enemy.set_physics_process(false)
+	enemy.take_hit(100000)
+	_check(enemy.state == Enemy.State.DEAD, "A defeated enemy should enter the dead state")
+	_check(not enemy.hp_bar.visible, "A defeated enemy should hide its HP bar immediately")
+	_check(enemy.animation_player != null, "A skeleton enemy should have an animation player")
+	if enemy.animation_player:
+		_check(enemy.animation_player.current_animation == &"Death_C_Skeletons", "A defeated skeleton should select its skeleton death animation")
+		_check(enemy.animation_player.is_playing(), "A defeated skeleton death animation should be playing")
+		await enemy.animation_player.animation_finished
+		if is_instance_valid(enemy):
+			var model_mesh := enemy.get_node("Model/Rig/Skeleton3D/Skeleton_Minion_Body") as MeshInstance3D
+			var fade_material := model_mesh.get_active_material(0) as StandardMaterial3D
+			_check(fade_material != null, "Death fade should give model meshes unique fade materials")
+			await create_timer(0.2).timeout
+			if is_instance_valid(enemy) and fade_material:
+				_check(fade_material.albedo_color.a < 1.0 and fade_material.albedo_color.a > 0.0, "The model should fade gradually after the death animation")
+			await create_timer(Enemy.DEATH_FADE_DURATION + 0.1).timeout
+			_check(not is_instance_valid(enemy), "A defeated enemy should be removed after the fade completes")
+	game.free()
 
 func _test_boss_encounters() -> void:
 	var game := GameManager.new()

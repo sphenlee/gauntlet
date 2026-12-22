@@ -13,6 +13,29 @@ const PARTY_EQUIPMENT := {
 	"Warrior": ["1H_Axe", "Barbarian_Round_Shield"],
 	"Mage": ["1H_Wand", "Spellbook"],
 }
+const ENEMY_MODELS := {
+	0: preload("res://addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Minion.glb"),
+	1: preload("res://addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Warrior.glb"),
+	2: preload("res://addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Rogue.glb"),
+	3: preload("res://addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Mage.glb"),
+}
+const ENEMY_WEAPONS := {
+	0: preload("res://addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Blade.gltf"),
+	1: preload("res://addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Axe.gltf"),
+	2: preload("res://addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Crossbow.gltf"),
+	3: preload("res://addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Staff.gltf"),
+}
+const ENEMY_ATTACK_ANIMATIONS := {
+	0: &"1H_Melee_Attack_Slice_Horizontal",
+	1: &"1H_Melee_Attack_Chop",
+	2: &"1H_Ranged_Shoot",
+	3: &"Spellcast_Shoot",
+}
+const ITEM_ICONS := {
+	"potion": GoIconSet.POTION,
+	"hi_potion": GoGameIcons.FLASK,
+	"revive": GoIconSet.HEART,
+}
 
 var game_state: GameState = GameState.NORMAL
 var current_stage: int = 1
@@ -26,7 +49,9 @@ var party: Array[PlayerCharacter] = []
 var enemies: Array[Enemy] = []
 var command_menu: CommandMenu
 var character_info: CharacterInfoPanel
-var item_stock: Label
+var item_stock: HBoxContainer
+var item_slots: Dictionary = {}
+var item_stock_counts: Dictionary = {}
 var enemy_info: EnemyInfoPanel
 var stage_label: Label
 var game_over_label: Label
@@ -77,6 +102,8 @@ var formation_offsets = [
 func _ready() -> void:
 	# Keep processing input while tree is paused
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	GoUi.use_preset(GoThemePresets.MEDIEVAL_DARK)
+	GoUi.add_icons(GoGameIcons.icon_set())
 	_build_arena()
 	_build_party()
 	_build_camera()
@@ -266,13 +293,28 @@ func _build_ui() -> void:
 	party_hud.add_theme_constant_override("separation", 8)
 	canvas.add_child(party_hud)
 
-	var item_panel = PanelContainer.new()
+	var item_panel = GoStyle.hud_panel()
 	party_hud.add_child(item_panel)
-	item_stock = Label.new()
+	item_stock = HBoxContainer.new()
 	item_stock.name = "ItemStock"
-	item_stock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	item_stock.add_theme_font_size_override("font_size", 13)
 	item_panel.add_child(item_stock)
+	for item_id in items:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		item_stock.add_child(cell)
+		var slot := GoSlot.new()
+		slot.name = item_id
+		slot.icon_name = ITEM_ICONS[item_id]
+		# GoSlot's built-in badge shows one number; the label below shows current/max.
+		slot.quantity = GoSlot.NONE
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(slot)
+		item_slots[item_id] = slot
+		var count := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
+		count.name = "Count"
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(count)
+		item_stock_counts[item_id] = count
 	_update_item_stock()
 
 	character_info = CharacterInfoPanel.new()
@@ -293,7 +335,7 @@ func _build_ui() -> void:
 	enemy_info.setup()
 
 	# Stage display (top right)
-	stage_label = Label.new()
+	stage_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_SUBTITLE))
 	stage_label.anchor_left = 1.0
 	stage_label.anchor_top = 0.0
 	stage_label.anchor_right = 1.0
@@ -302,8 +344,6 @@ func _build_ui() -> void:
 	stage_label.offset_top = 20
 	stage_label.offset_right = -20
 	stage_label.offset_bottom = 50
-	stage_label.add_theme_font_size_override("font_size", 24)
-	stage_label.add_theme_color_override("font_color", Color.WHITE)
 	stage_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	stage_label.add_theme_constant_override("shadow_offset_x", 1)
 	stage_label.add_theme_constant_override("shadow_offset_y", 1)
@@ -311,10 +351,8 @@ func _build_ui() -> void:
 	_update_stage_display()
 
 	# Game Over label (center)
-	game_over_label = Label.new()
+	game_over_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_TITLE, GoUi.color(GoTheme.DANGER)))
 	game_over_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	game_over_label.add_theme_font_size_override("font_size", 64)
-	game_over_label.add_theme_color_override("font_color", Color.RED)
 	game_over_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	game_over_label.add_theme_constant_override("shadow_offset_x", 2)
 	game_over_label.add_theme_constant_override("shadow_offset_y", 2)
@@ -362,36 +400,33 @@ func _build_ui() -> void:
 	canvas.add_child(skill_grid)
 	skill_grid.setup(party)
 
-	save_notice = Label.new()
+	save_notice = GoStyle.label("", GoTheme.ROLE_BODY, GoUi.color(GoTheme.DANGER))
 	save_notice.anchor_left = 0.2
 	save_notice.anchor_right = 0.8
 	save_notice.anchor_top = 0.02
 	save_notice.anchor_bottom = 0.12
 	save_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	save_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	save_notice.add_theme_color_override("font_color", Color.ORANGE_RED)
 	canvas.add_child(save_notice)
 
-	save_confirmation = Label.new()
+	save_confirmation = GoStyle.one_line(GoStyle.label(""))
 	save_confirmation.offset_left = 20
 	save_confirmation.offset_top = 20
 	save_confirmation.offset_right = 220
 	save_confirmation.offset_bottom = 50
 	save_confirmation.text = "Game saved"
-	save_confirmation.add_theme_font_size_override("font_size", 20)
 	save_confirmation.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	save_confirmation.add_theme_constant_override("shadow_offset_x", 2)
 	save_confirmation.add_theme_constant_override("shadow_offset_y", 2)
 	save_confirmation.visible = false
 	canvas.add_child(save_confirmation)
 
-	spell_notice = Label.new()
+	spell_notice = GoStyle.label("", GoTheme.ROLE_BODY, GoUi.color(GoTheme.DANGER))
 	spell_notice.anchor_left = 0.2
 	spell_notice.anchor_right = 0.8
 	spell_notice.anchor_top = 0.12
 	spell_notice.anchor_bottom = 0.18
 	spell_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	spell_notice.add_theme_color_override("font_color", Color.ORANGE_RED)
 	canvas.add_child(spell_notice)
 
 	save_picker = SaveSlotPicker.new()
@@ -478,7 +513,6 @@ func _spawn_enemies() -> void:
 		enemy.damage_taken.connect(_on_enemy_damage_taken)
 		enemy.healed.connect(_on_enemy_healed)
 		enemy.attack_missed.connect(_on_enemy_attack_missed)
-		enemy.ranged_attack.connect(_on_enemy_ranged_attack)
 		enemies.append(enemy)
 		add_child(enemy)
 
@@ -494,9 +528,10 @@ func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 	enemy.is_boss = is_boss
 
 	var stats = CharacterStats.new()
-	var enemy_names = ["Goblin", "Orc Brute", "Skeleton Archer", "Slime"]
+	var enemy_names = ["Skeleton Minion", "Skeleton Warrior", "Skeleton Rogue", "Skeleton Mage"]
+	var role := index % enemy_names.size()
 	var enemy_speeds = [3.0, 1.75, 2.5, 2.35]
-	stats.character_name = enemy_names[index % enemy_names.size()] + " (Stage " + str(current_stage) + ")"
+	stats.character_name = enemy_names[role] + " (Stage " + str(current_stage) + ")"
 	stats.max_hp = 25 + current_stage * 15
 	stats.current_hp = stats.max_hp
 	stats.max_mp = 0
@@ -509,7 +544,7 @@ func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 	stats.level = current_stage
 	enemy.stats = stats
 	var affinities: Dictionary[StringName, int] = {}
-	match index % enemy_names.size():
+	match role:
 		2:
 			affinities[&"fire"] = CombatDamage.Affinity.WEAK
 			affinities[&"ice"] = CombatDamage.Affinity.RESISTANT
@@ -519,11 +554,12 @@ func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 	enemy.affinities = affinities
 
 	# Scale difficulty
-	enemy.move_speed = enemy_speeds[index % enemy_names.size()]
+	enemy.move_speed = enemy_speeds[role]
+	enemy.attack_animation = ENEMY_ATTACK_ANIMATIONS[role]
 	enemy.attack_range = 2.0
 	enemy.charge_duration_min = maxf(0.8, 2.0 - current_stage * 0.15)
 	enemy.charge_duration_max = maxf(1.5, 3.5 - current_stage * 0.2)
-	match index % enemy_names.size():
+	match role:
 		0:
 			enemy.charge_duration_min *= 0.8
 			enemy.charge_duration_max *= 0.8
@@ -535,6 +571,9 @@ func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 			enemy.charge_duration_max *= 1.25
 		2:
 			enemy.attack_range = 9.0
+			enemy.keep_distance = true
+		3:
+			enemy.attack_range = 8.0
 			enemy.keep_distance = true
 
 	if is_boss:
@@ -554,18 +593,12 @@ func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 	col.position.y = 0.7 * size_multiplier
 	enemy.add_child(col)
 
-	# Mesh
-	var mesh_inst = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 0.4 * size_multiplier
-	capsule.height = 1.4 * size_multiplier
-	mesh_inst.mesh = capsule
-	var mat = StandardMaterial3D.new()
-	var enemy_colors = [Color(0.8, 0.2, 0.2), Color(0.6, 0.3, 0.1), Color(0.5, 0.5, 0.6), Color(0.3, 0.7, 0.3)]
-	mat.albedo_color = enemy_colors[index % enemy_colors.size()]
-	mesh_inst.set_surface_override_material(0, mat)
-	mesh_inst.position.y = 0.7 * size_multiplier
-	enemy.add_child(mesh_inst)
+	# Skeleton model
+	var model := (ENEMY_MODELS[role] as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	model.scale = Vector3.ONE * 0.7 * size_multiplier
+	enemy.add_child(model)
+	_attach_enemy_weapon(model, ENEMY_WEAPONS[role])
 
 	# HP bar
 	_add_hp_bar(enemy, Color(1.0, 0.6, 0.0))
@@ -573,6 +606,21 @@ func _create_enemy(index: int, is_boss: bool = false) -> Enemy:
 		enemy.get_node("HPBar").position.y = 2.2 * size_multiplier
 
 	return enemy
+
+func _attach_enemy_weapon(model: Node3D, weapon_scene: PackedScene) -> void:
+	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if not skeleton:
+		push_warning("Enemy model %s has no Skeleton3D for its weapon" % model.name)
+		return
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "WeaponAttachment"
+	attachment.bone_name = "handslot.r"
+	skeleton.add_child(attachment)
+
+	var weapon := weapon_scene.instantiate() as Node3D
+	weapon.name = "Weapon"
+	weapon.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.0333, 0))
+	attachment.add_child(weapon)
 
 func _process(delta: float) -> void:
 	_update_item_stock()
@@ -593,10 +641,17 @@ func _process(delta: float) -> void:
 	_update_camera_state()
 
 func _update_item_stock() -> void:
-	var lines: Array[String] = []
-	for item in items.values():
-		lines.append("%s %d/%d" % [item["name"], item["count"], item["max"]])
-	item_stock.text = "\n".join(lines)
+	for item_id in items:
+		var item: Dictionary = items[item_id]
+		var slot := item_slots[item_id] as GoSlot
+		var count := item_stock_counts[item_id] as Label
+		var text := "%d/%d" % [item["count"], item["max"]]
+		var empty: bool = item["count"] <= 0
+		if count.text != text or slot.disabled != empty:
+			count.text = text
+			slot.tooltip_text = "%s %s" % [item["name"], text]
+			slot.disabled = empty
+			slot.refresh()
 
 func _input(event: InputEvent) -> void:
 	if is_game_over:
@@ -1112,21 +1167,11 @@ func _on_character_levelled_up(character: PlayerCharacter) -> void:
 
 func _on_spell_cast(character: PlayerCharacter, spell_id: String, target: Node3D) -> void:
 	var spell := SpellBook.definition(StringName(spell_id))
-	if not spell.is_empty() and is_instance_valid(target):
+	if not spell.is_empty() and spell["effect"] != &"damage" and is_instance_valid(target):
 		var projectile = FireProjectile.new()
 		projectile.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(projectile)
-		projectile.setup(character.global_position, target.global_position, _spell_color(spell["element"]))
-
-func _spell_color(element: StringName) -> Color:
-	match element:
-		&"earth": return Color(0.65, 0.4, 0.15)
-		&"water": return Color(0.15, 0.5, 1.0)
-		&"air": return Color(0.45, 1.0, 0.65)
-		&"ice": return Color(0.65, 0.9, 1.0)
-		&"lightning": return Color(1.0, 0.9, 0.2)
-		&"fire": return Color(1.0, 0.4, 0.0)
-	return Color(0.85, 0.6, 1.0)
+		projectile.setup(character.global_position, target.global_position, FireProjectile.element_color(spell["element"]))
 
 func _on_enemy_damage_taken(enemy: Enemy, amount: int, critical: bool) -> void:
 	_spawn_floating_number(str(amount), Color(0.3, 0.6, 1.0), enemy.global_position, critical)
@@ -1138,12 +1183,6 @@ func _on_enemy_attack_missed(_enemy: Enemy, target: Node3D) -> void:
 	if is_instance_valid(target):
 		_spawn_floating_number("MISS", Color(1.0, 0.8, 0.4), target.global_position)
 
-func _on_enemy_ranged_attack(enemy: Enemy, target: Node3D) -> void:
-	var projectile := FireProjectile.new()
-	projectile.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(projectile)
-	projectile.setup(enemy.global_position, target.global_position, Color(1.0, 0.6, 0.0))
-
 func _spawn_floating_number(text: String, color: Color, pos: Vector3, critical: bool = false) -> void:
 	var num = FloatingNumber.new()
 	num.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -1154,7 +1193,7 @@ func _on_character_charge_started(character: PlayerCharacter, target: Node3D) ->
 	if character.charge_action.begins_with("magic:"):
 		var spell := SpellBook.definition(StringName(character.charge_action.trim_prefix("magic:")))
 		if not spell.is_empty():
-			_spawn_arc(character, target, _spell_color(spell["element"]))
+			_spawn_arc(character, target, FireProjectile.element_color(spell["element"]))
 	elif character.charge_action.begins_with("item:"):
 		_spawn_arc(character, target, Color(0.2, 1.0, 0.3))
 	else:

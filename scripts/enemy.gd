@@ -12,6 +12,8 @@ signal ranged_attack(enemy: Enemy, target: Node3D)
 enum State { IDLE, CHARGING, ACTING, DEAD }
 
 const DamageResolver = preload("res://resources/combat_damage.gd")
+const DEATH_ANIMATION := &"Death_C_Skeletons"
+const DEATH_FADE_DURATION := 1.5
 
 @export var stats: CharacterStats
 @export var move_speed: float = 2.5
@@ -19,6 +21,7 @@ const DamageResolver = preload("res://resources/combat_damage.gd")
 @export var charge_duration_min: float = 1.5
 @export var charge_duration_max: float = 3.0
 @export var keep_distance: bool = false
+var attack_animation: StringName = &"1H_Melee_Attack_Slice_Horizontal"
 var is_boss: bool = false
 @export var affinities: Dictionary[StringName, int]:
 	get:
@@ -45,6 +48,7 @@ var party_members: Array = []
 var mesh: MeshInstance3D
 var collision: CollisionShape3D
 var hp_bar: MeshInstance3D
+var animation_player: AnimationPlayer
 
 func _ready() -> void:
 	for child in get_children():
@@ -54,6 +58,11 @@ func _ready() -> void:
 			collision = child
 		elif child.name == "HPBar":
 			hp_bar = child
+		elif child.name == "Model":
+			animation_player = child.get_node("AnimationPlayer") as AnimationPlayer
+			for descendant in child.find_children("*", "MeshInstance3D", true, false):
+				mesh = descendant
+				break
 	think_timer = randf_range(0.5, think_delay)
 
 func _physics_process(delta: float) -> void:
@@ -81,7 +90,18 @@ func _physics_process(delta: float) -> void:
 			_handle_acting(delta)
 
 	move_and_slide()
+	_update_visual_animation()
 	_update_hp_bar()
+
+func _update_visual_animation() -> void:
+	if not animation_player or state == State.DEAD or state == State.ACTING:
+		return
+	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var moving := horizontal_velocity.length_squared() > 0.01
+	var clip := &"Walking_A" if moving else &"Idle"
+	if animation_player.has_animation(clip) and (animation_player.current_animation != clip or not animation_player.is_playing()):
+		animation_player.speed_scale = 1.0
+		animation_player.play(clip)
 
 func _update_hp_bar() -> void:
 	if hp_bar and stats:
@@ -151,6 +171,10 @@ func _pick_target_and_attack() -> void:
 func _execute_attack() -> void:
 	state = State.ACTING
 	acting_timer = 0.0
+	if animation_player and animation_player.has_animation(attack_animation):
+		animation_player.speed_scale = 1.0
+		acting_duration = animation_player.get_animation(attack_animation).length
+		animation_player.play(attack_animation)
 
 	if charge_target and is_instance_valid(charge_target):
 		var dist = global_position.distance_to(charge_target.global_position)
@@ -160,10 +184,16 @@ func _execute_attack() -> void:
 			var damage = _calculate_damage()
 			if charge_target is PlayerCharacter:
 				var chance := 100.0 / (100.0 + maxf(0.0, charge_target.stats.agility))
-				if darkness_remaining <= 0.0 and randf() < chance:
-					charge_target.take_hit(damage, stats.roll_critical_hit())
+				var hit := darkness_remaining <= 0.0 and randf() < chance
+				var critical := stats.roll_critical_hit() if hit else false
+				if keep_distance:
+					FireProjectile.launch_damage(self, charge_target, Color(1.0, 0.6, 0.0), &"weapon", damage, [], critical, not hit)
+				elif hit:
+					charge_target.take_hit(damage, critical)
 				else:
 					attack_missed.emit(self, charge_target)
+			elif keep_distance:
+				FireProjectile.launch_damage(self, charge_target, Color(1.0, 0.6, 0.0), &"weapon", damage, [], false)
 			elif charge_target.has_method("take_hit"):
 				charge_target.take_hit(damage)
 
@@ -232,10 +262,46 @@ func _die() -> void:
 	state = State.DEAD
 	darkness_remaining = 0.0
 	sleep_remaining = 0.0
+	if hp_bar:
+		hp_bar.visible = false
 	died.emit(self)
+	if animation_player and animation_player.has_animation(DEATH_ANIMATION):
+		animation_player.speed_scale = 1.0
+		animation_player.animation_finished.connect(_on_death_animation_finished, CONNECT_ONE_SHOT)
+		animation_player.play(DEATH_ANIMATION)
+		return
+
 	var tween = create_tween()
 	tween.tween_property(self, "rotation_degrees:z", -90.0, 0.5)
 	tween.tween_property(self, "position:y", position.y - 0.5, 0.3)
+	tween.tween_callback(_begin_death_fade)
+
+func _on_death_animation_finished(animation: StringName) -> void:
+	if animation == DEATH_ANIMATION:
+		_begin_death_fade()
+
+func _begin_death_fade() -> void:
+	var fade_materials: Array[StandardMaterial3D] = []
+	for mesh_instance in find_children("*", "MeshInstance3D", true, false):
+		var mesh := mesh_instance as MeshInstance3D
+		for surface_index in mesh.mesh.get_surface_count() if mesh.mesh else 0:
+			var source_material := mesh.get_active_material(surface_index)
+			if not source_material is StandardMaterial3D:
+				continue
+			var material := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mesh.set_surface_override_material(surface_index, material)
+			fade_materials.append(material)
+
+	if fade_materials.is_empty():
+		queue_free()
+		return
+
+	var tween := create_tween()
+	for material in fade_materials:
+		var color := material.albedo_color
+		color.a = 0.0
+		tween.parallel().tween_property(material, "albedo_color", color, DEATH_FADE_DURATION)
 	tween.tween_callback(queue_free)
 
 func get_charge_progress() -> float:

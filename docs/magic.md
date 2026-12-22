@@ -24,6 +24,9 @@ An unlearned or unaffordable spell cannot be cast.
 Manual spell selection requires a target in range; tactics can approach an
 out-of-range target while charging. A spell is cancelled without spending MP if
 its selected target becomes invalid or the caster no longer has enough MP.
+Damage spells spend MP when launched, then deal damage when their projectiles
+reach each target. Projectiles track moving targets; if a target disappears or
+the projectile expires before reaching it, that target takes no damage.
 Magic damage uses MAG rather than STR. Magic-strength nodes from either job
 increase MAG for damage spells of every school; they do not affect weapon
 attacks or fixed-percentage healing.

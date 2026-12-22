@@ -83,14 +83,14 @@ var job_choice_index := 0
 var job_choices: Array[Dictionary] = []
 
 func setup(p_party: Array[PlayerCharacter]) -> void:
+	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
 	party = p_party
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 8)
 	add_child(layout)
 
-	header = Label.new()
+	header = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_TITLE))
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_font_size_override("font_size", 28)
 	layout.add_child(header)
 
 	var body := HBoxContainer.new()
@@ -103,17 +103,15 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(canvas)
 
-	details = Label.new()
+	details = GoStyle.label("")
 	details.custom_minimum_size.x = 260
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	details.add_theme_font_size_override("font_size", 17)
 	body.add_child(details)
 
-	var help := Label.new()
+	var help := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
 	help.text = "Navigate: D-pad / arrows    Learn: X / Enter    Character: L1/R1 / Q/E    Back: Circle / Backspace"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.add_theme_font_size_override("font_size", 16)
 	layout.add_child(help)
 	visible = false
 

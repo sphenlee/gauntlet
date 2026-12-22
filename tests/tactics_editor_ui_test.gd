@@ -16,6 +16,18 @@ func _press(editor: TacticsEditor, action: StringName) -> void:
 	event.pressed = true
 	editor.handle_input(event)
 
+func _press_key(editor: TacticsEditor, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	editor.handle_input(event)
+
+func _press_joypad_button(editor: TacticsEditor, button: int) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = true
+	editor.handle_input(event)
+
 func _selection_visible(editor: TacticsEditor) -> bool:
 	var option := editor.picker_list.get_child(editor.picker_index) as Control
 	var viewport := editor.picker_scroll.get_global_rect()
@@ -94,6 +106,28 @@ func _run() -> void:
 	_check(editor.picker_scroll.scroll_vertical == 0 and _selection_visible(editor), "Wrapping back to the first action should scroll to the top")
 	_press(editor, &"action_cancel")
 	_check(not editor.picker_panel.visible and editor.editor_state == TacticsEditor.EditorState.GRID, "Cancel should return to the tactics rows")
+
+	editor.cursor_row = 0
+	var tactics := game.party[0].tactics
+	var first_tactic := tactics[0]
+	var second_tactic := tactics[1]
+	_check(editor.swap_hint_label.text.contains("□") and editor.swap_hint_label.text.contains("S"), "The editor should show the Square / S swap hint")
+	_press_key(editor, KEY_S)
+	_check(tactics[0] == second_tactic and tactics[1] == first_tactic, "S should swap the selected tactic with the row beneath")
+	_press_joypad_button(editor, JOY_BUTTON_X)
+	_check(tactics[0] == first_tactic and tactics[1] == second_tactic, "Square should swap the selected tactic with the row beneath")
+	editor.cursor_row = game.party[0].stats.tactic_slot_count() - 1
+	var last_tactic := tactics[tactics.size() - 1]
+	_press(editor, &"tactics_swap_down")
+	_check(tactics[tactics.size() - 1] == last_tactic, "The last tactic row should remain unchanged when swapped down")
+	var swap_key_bound := false
+	var square_button_bound := false
+	for event in InputMap.action_get_events(&"tactics_swap_down"):
+		if event is InputEventKey and event.physical_keycode == KEY_S:
+			swap_key_bound = true
+		elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X:
+			square_button_bound = true
+	_check(swap_key_bound and square_button_bound, "Tactics row swap should bind S and the Square controller button")
 
 	game.queue_free()
 	if failures == 0:

@@ -96,6 +96,8 @@ func _test_families() -> void:
 			var expected := int(floor((2.0 * caster.stats.get_magic_power() + 1.5 * caster.stats.level) * spell["power"] * variance))
 			seed(125)
 			caster._execute_action()
+			_check(selected.stats.current_hp == 10000 and nearby.stats.current_hp == 10000, "%s must not damage targets before impact" % id)
+			_resolve_projectiles()
 			_check(selected.stats.current_hp == 10000 - expected, "%s damage must use its tier power" % id)
 			var is_area: bool = index % 2 == 1
 			_check((nearby.stats.current_hp < 10000) == is_area and far.stats.current_hp == 10000, "%s must use the five-unit area boundary" % id)
@@ -118,12 +120,18 @@ func _test_affinities(casters: Dictionary) -> void:
 		var spell := SpellBook.definition(id)
 		caster.start_charge("magic:" + String(id), selected, spell["charge_time"])
 		caster._execute_action()
+		_resolve_projectiles()
 		if family["element"] == &"":
 			_check(selected.stats.current_hp < 10000 and caster.stats.current_mp == 94, "Astra must bypass elemental immunities")
 		else:
 			_check(selected.stats.current_hp == 10000 and caster.stats.current_mp == 94, "%s must respect its element's immunity" % id)
 	var neutral: Dictionary[StringName, int] = {}
 	selected.affinities = neutral
+
+func _resolve_projectiles() -> void:
+	for child in game.get_children():
+		if child is FireProjectile and not child.is_queued_for_deletion():
+			child._process(2.9)
 
 func _press(action: StringName) -> void:
 	var event := InputEventAction.new()

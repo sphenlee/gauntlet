@@ -1,0 +1,3 @@
+[submodule "addons/gohud"]
+	path = addons/gohud
+	url = https://github.com/thruthesky/gohud.git

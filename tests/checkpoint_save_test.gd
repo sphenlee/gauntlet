@@ -31,7 +31,7 @@ func _run() -> void:
 	for enemy in game.enemies:
 		enemy.set_physics_process(false)
 	_check(paused and game.save_picker.visible, "Startup must pause for slot selection")
-	_check(game.save_picker.listing.text.contains("10. Empty"), "Picker must show ten slots")
+	_check((game.save_picker.listing.get_child(9) as Label).text.contains("10. Empty"), "Picker must show ten slots")
 	game._input(_action(&"action_confirm"))
 	_check(not paused and game.active_save_slot == 1, "Selecting an empty slot should start a game")
 	_check(saves.read_slot(1).get("empty", false), "Starting a game should not create a checkpoint before the first victory")

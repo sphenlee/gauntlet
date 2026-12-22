@@ -159,7 +159,9 @@ func _test_charge_validation() -> void:
 	_check(caster.state == PlayerCharacter.State.CHARGING and caster.velocity.x > 0 and caster.stats.current_mp == 50, "An out-of-range charge should approach and wait")
 	enemy.position = Vector3(3, 0, 0)
 	caster._handle_charging(0.0)
-	_check(caster.state == PlayerCharacter.State.ACTING and caster.stats.current_mp == 44 and enemy.stats.current_hp < 1000, "A completed charge should resolve when the target enters range")
+	_check(caster.state == PlayerCharacter.State.ACTING and caster.stats.current_mp == 44 and enemy.stats.current_hp == 1000, "A completed charge should launch without immediate damage")
+	_resolve_projectiles()
+	_check(enemy.stats.current_hp < 1000, "A completed charge should damage its target at impact")
 	caster.start_charge("magic:pyre", enemy, 2.0)
 	caster.stats.current_mp = 5
 	caster._handle_charging(2.0)
@@ -183,6 +185,7 @@ func _test_damage_scaling() -> void:
 	var expected := maxi(1, int(floor(maxf(1.0, power - 4.5))))
 	seed(12345)
 	caster._execute_spell(SpellBook.definition(&"pyre"))
+	_resolve_projectiles()
 	_check(1000 - enemy.stats.current_hp == expected, "Pyre should use MAG, magic nodes, variance, and half-defense, independently of STR")
 	caster.stats.level = 20
 	caster.stats.select_job(2, &"green_mage")
@@ -196,6 +199,7 @@ func _test_damage_scaling() -> void:
 		var school_expected := maxi(1, int(floor(maxf(1.0, school_power - 4.5))))
 		seed(54321)
 		caster._execute_spell(SpellBook.definition(spell_id))
+		_resolve_projectiles()
 		_check(1000 - enemy.stats.current_hp == school_expected, "Magic nodes from both jobs should boost %s regardless of school" % spell_id)
 
 func _test_area_and_healing_resolution() -> void:
@@ -217,6 +221,7 @@ func _test_area_and_healing_resolution() -> void:
 	var area := SpellBook.definition(&"pyre")
 	area["target"] = &"all_enemies"
 	caster._execute_spell(area)
+	_resolve_projectiles()
 	_check(enemy.stats.current_hp < 1000 and nearby.stats.current_hp < 1000 and far.stats.current_hp == 1000, "Area damage should use the selected enemy as the five-unit center")
 	_check(caster.stats.current_mp == 44, "Area spells should spend MP only once")
 	enemy.stats.current_hp = 1
@@ -226,6 +231,7 @@ func _test_area_and_healing_resolution() -> void:
 	caster.stats.experience = 0
 	caster.stats.current_mp = 50
 	caster._execute_spell(area)
+	_resolve_projectiles()
 	_check(caster.stats.experience == 20 and caster.stats.current_mp == 44, "An area killing blow should award experience for each enemy and spend MP once")
 	var ally := game.party[1]
 	ally.stats.current_hp = ally.stats.max_hp - 10
@@ -242,6 +248,11 @@ func _test_area_and_healing_resolution() -> void:
 	caster._execute_spell(healing)
 	_check(caster.stats.current_mp == 38, "Overhealing should not refund MP")
 
+func _resolve_projectiles() -> void:
+	for child in game.get_children():
+		if child is FireProjectile and not child.is_queued_for_deletion():
+			child._process(2.9)
+
 func _test_slime_affinities() -> void:
 	var elements: Array[StringName] = [&"earth", &"water", &"lightning", &"fire", &"air", &"ice"]
 	var kinds := [CombatDamage.Affinity.ABSORB, CombatDamage.Affinity.IMMUNE, CombatDamage.Affinity.WEAK]
@@ -250,9 +261,9 @@ func _test_slime_affinities() -> void:
 	for i in range(256):
 		var slime := game._create_enemy(3)
 		var affinities := slime.affinities
-		_check(affinities.size() == 1, "Each slime should have exactly one non-neutral affinity")
+		_check(affinities.size() == 1, "Each skeleton mage should have exactly one non-neutral affinity")
 		for element in affinities:
-			_check(element in elements and affinities[element] in kinds, "Slime affinity should use a known element and allowed kind")
+			_check(element in elements and affinities[element] in kinds, "Skeleton mage affinity should use a known element and allowed kind")
 			seen["%s:%d" % [element, affinities[element]]] = true
 		slime.free()
 	for element in elements:

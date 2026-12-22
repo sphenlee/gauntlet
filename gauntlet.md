@@ -8,6 +8,27 @@ Single player, no networking or multiplayer is needed.
 
 **Engine:** Godot 4.7 (GDScript)
 
+UI setup
+--------
+
+The UI uses the [gohud](https://thruthesky.github.io/gohud/) add-on with its
+`medieval_dark` preset. Initialize the submodule after cloning, then import:
+
+```sh
+git submodule update --init --recursive
+godot --headless --path . --import
+```
+
+Use gohud widgets and styling for game UI. The custom skill-grid drawing and
+world-space combat indicators remain Godot-native where gohud has no equivalent.
+Use gohud text roles and theme colors rather than hard-coded fonts, sizes, or text colors,
+except for the fixed-size text drawn inside skill-grid hexagons.
+The editor plugin is optional. To preview gohud's medieval example or widget gallery,
+open `addons/gohud/examples/medieval/medieval.tscn` or
+`addons/gohud/examples/gallery/gallery.tscn` in Godot and run the scene (F6).
+The project-local gohud agent skill is in `.agents/skills/gohud`; start a new agent
+session after installation to make it available.
+
 Gameplay
 --------
 
@@ -147,7 +168,7 @@ The UI contains 5 main areas.
      * Character's mana points (MP) — text overlaid on the bar
      * The party leader's row has a blue-tinted background highlight
      * Status badges, such as `SH` for Shell
- * immediately left of the character info area is the current stock and maximum for each item.
+ * immediately left of the character info area are item slots showing current stock and maximum; empty slots are disabled.
 
 Additionally:
  * Billboarded HP bars float above each character (blue) and enemy (orange) in the 3D world.

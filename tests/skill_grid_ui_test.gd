@@ -200,8 +200,8 @@ func _test_purchases_and_inventory() -> void:
 	game._refresh_item_capacities()
 	_check(game.items["revive"]["max"] == 4 and game.items["potion"]["max"] == 3, "Capacity recalculation must be idempotent and item-specific")
 	game.character_info._process(0.0)
-	var hp_bar := game.character_info._find_child_recursive(game.character_info.rows[0], "HPBar") as ProgressBar
-	_check(hp_bar.max_value == 110 and hp_bar.value == 100, "HP bar must use the upgraded maximum")
+	var hp_bar := game.character_info._find_child_recursive(game.character_info.rows[0], "HPBar") as GoBar
+	_check(hp_bar.maximum() == 110 and hp_bar.value() == 100, "HP bar must use the upgraded maximum")
 
 	var stats := game.party[0].stats
 	stats.skill_points = 100
@@ -209,8 +209,8 @@ func _test_purchases_and_inventory() -> void:
 		_learn(id)
 		_check(id in stats.learned_skill_ids, "Grid should purchase %s" % id)
 	game.character_info._process(0.0)
-	var mp_bar := game.character_info._find_child_recursive(game.character_info.rows[0], "MPBar") as ProgressBar
-	_check(mp_bar.max_value == 55 and mp_bar.value == 50, "MP bar must use the upgraded maximum")
+	var mp_bar := game.character_info._find_child_recursive(game.character_info.rows[0], "MPBar") as GoBar
+	_check(mp_bar.maximum() == 55 and mp_bar.value() == 50, "MP bar must use the upgraded maximum")
 	_check(game.party[0].tactics.size() == 10, "Tactic upgrades should create usable rows immediately")
 	_check(game.party[0].tactics[0].enabled and game.party[0].tactics[0].action == Tactic.Action.ATTACK, "Existing tactics must be preserved")
 	_check(game.items["potion"]["max"] == 4 and game.items["hi_potion"]["max"] == 2, "All item node types should update their respective maximum")

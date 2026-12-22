@@ -198,6 +198,9 @@ func _test_critical_hits() -> void:
 	var spell_damage := Damage.resolve(power, enemy.stats.defense, 0.5, [&"fire"], {})
 	seed(125)
 	attacker._execute_spell(SpellBook.definition(&"pyre"))
+	for child in root.get_children():
+		if child is FireProjectile and not child.is_queued_for_deletion():
+			child._process(2.9)
 	_check(1000 - enemy.stats.current_hp == int(floor(spell_damage * 1.5)), "Spell criticals should multiply damage after defense")
 	var affinity: Dictionary[StringName, int] = {&"fire": Damage.Affinity.IMMUNE}
 	enemy.set_affinities(affinity)

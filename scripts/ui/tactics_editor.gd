@@ -16,12 +16,14 @@ var action_picker_choices: Array[Dictionary] = []
 
 var grid_container: VBoxContainer
 var header_label: Label
+var swap_hint_label: Label
 var picker_panel: PanelContainer
 var picker_scroll: ScrollContainer
 var picker_list: VBoxContainer
 var picker_title: Label
 
 func setup(p_party: Array[PlayerCharacter]) -> void:
+	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
 	party = p_party
 
 	var main_vbox = VBoxContainer.new()
@@ -29,8 +31,8 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	add_child(main_vbox)
 
 	# Header showing which character
-	header_label = Label.new()
-	header_label.add_theme_font_size_override("font_size", 32)
+	header_label = GoStyle.label("", GoTheme.ROLE_TITLE)
+	header_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vbox.add_child(header_label)
 
@@ -43,13 +45,13 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	grid_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(grid_vbox)
 
-	picker_panel = PanelContainer.new()
+	picker_panel = GoStyle.card()
 	picker_panel.visible = false
 	picker_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var picker_vbox = VBoxContainer.new()
 	picker_panel.add_child(picker_vbox)
-	picker_title = Label.new()
-	picker_title.add_theme_font_size_override("font_size", 24)
+	picker_title = GoStyle.label("", GoTheme.ROLE_SUBTITLE)
+	picker_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	picker_vbox.add_child(picker_title)
 	picker_scroll = ScrollContainer.new()
 	picker_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -63,20 +65,20 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	# Column headers
 	var col_header = HBoxContainer.new()
 	col_header.add_theme_constant_override("separation", 10)
-	var toggle_hdr = Label.new()
+	var toggle_hdr = GoStyle.label("")
+	toggle_hdr.autowrap_mode = TextServer.AUTOWRAP_OFF
 	toggle_hdr.text = "On"
-	toggle_hdr.add_theme_font_size_override("font_size", 20)
 	toggle_hdr.custom_minimum_size = Vector2(60, 0)
 	toggle_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col_header.add_child(toggle_hdr)
-	var cond_hdr = Label.new()
+	var cond_hdr = GoStyle.label("")
+	cond_hdr.autowrap_mode = TextServer.AUTOWRAP_OFF
 	cond_hdr.text = "Condition"
-	cond_hdr.add_theme_font_size_override("font_size", 20)
 	cond_hdr.custom_minimum_size = Vector2(300, 0)
 	col_header.add_child(cond_hdr)
-	var act_hdr = Label.new()
+	var act_hdr = GoStyle.label("")
+	act_hdr.autowrap_mode = TextServer.AUTOWRAP_OFF
 	act_hdr.text = "Action"
-	act_hdr.add_theme_font_size_override("font_size", 20)
 	act_hdr.custom_minimum_size = Vector2(240, 0)
 	col_header.add_child(act_hdr)
 	grid_vbox.add_child(col_header)
@@ -85,6 +87,11 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	grid_container = VBoxContainer.new()
 	grid_container.add_theme_constant_override("separation", 2)
 	grid_vbox.add_child(grid_container)
+
+	swap_hint_label = GoStyle.label("Move row down: □ / S", GoTheme.ROLE_CAPTION)
+	swap_hint_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	swap_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	grid_vbox.add_child(swap_hint_label)
 
 	visible = false
 
@@ -142,37 +149,40 @@ func _build_grid() -> void:
 		inner.add_theme_constant_override("separation", 10)
 
 		# Toggle
-		var toggle_label = Label.new()
+		var toggle_label = GoStyle.label("")
+		toggle_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		toggle_label.name = "Toggle"
-		toggle_label.add_theme_font_size_override("font_size", 20)
 		toggle_label.custom_minimum_size = Vector2(60, 0)
 		toggle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if tactic and tactic.enabled:
 			toggle_label.text = "[X]"
 		else:
 			toggle_label.text = "[ ]"
+		SelectionChevron.attach(toggle_label)
 		inner.add_child(toggle_label)
 
 		# Condition
-		var cond_label = Label.new()
+		var cond_label = GoStyle.label("")
+		cond_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		cond_label.name = "Condition"
-		cond_label.add_theme_font_size_override("font_size", 20)
 		cond_label.custom_minimum_size = Vector2(300, 0)
 		if tactic:
 			cond_label.text = Tactic.condition_name(tactic.condition)
 		else:
 			cond_label.text = "-"
+		SelectionChevron.attach(cond_label)
 		inner.add_child(cond_label)
 
 		# Action
-		var act_label = Label.new()
+		var act_label = GoStyle.label("")
+		act_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		act_label.name = "Action"
-		act_label.add_theme_font_size_override("font_size", 20)
 		act_label.custom_minimum_size = Vector2(240, 0)
 		if tactic:
 			act_label.text = _action_text(tactic, party[character_index].stats)
 		else:
 			act_label.text = "-"
+		SelectionChevron.attach(act_label)
 		inner.add_child(act_label)
 
 		bg.add_child(inner)
@@ -189,17 +199,7 @@ func _update_cursor() -> void:
 
 		for col_i in range(inner.get_child_count()):
 			var label = inner.get_child(col_i) as Label
-			var text = label.text
-
-			# Strip existing cursor
-			text = text.trim_prefix("> ").trim_suffix(" <")
-
-			if row_i == cursor_row and col_i == cursor_col and editor_state == EditorState.GRID:
-				label.text = "> " + text + " <"
-				label.add_theme_color_override("font_color", Color.YELLOW)
-			else:
-				label.text = text
-				label.remove_theme_color_override("font_color")
+			SelectionChevron.set_selected(label, row_i == cursor_row and col_i == cursor_col and editor_state == EditorState.GRID)
 
 func _open_picker(title: String, options: Array) -> void:
 	picker_panel.visible = true
@@ -211,10 +211,11 @@ func _open_picker(title: String, options: Array) -> void:
 		child.free()
 
 	for i in range(options.size()):
-		var label = Label.new()
+		var label = GoStyle.label("")
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		label.text = options[i]
-		label.add_theme_font_size_override("font_size", 20)
 		label.name = "Option" + str(i)
+		SelectionChevron.attach(label)
 		picker_list.add_child(label)
 
 	_update_picker_cursor()
@@ -222,18 +223,18 @@ func _open_picker(title: String, options: Array) -> void:
 func _update_picker_cursor() -> void:
 	for i in range(picker_list.get_child_count()):
 		var label = picker_list.get_child(i) as Label
-		var text = label.text.trim_prefix("> ")
-		if i == picker_index:
-			label.text = "> " + text
-			label.add_theme_color_override("font_color", Color.YELLOW)
-		else:
-			label.text = text
-			label.remove_theme_color_override("font_color")
+		SelectionChevron.set_selected(label, i == picker_index)
 	_ensure_picker_selection_visible.call_deferred()
 
 func _ensure_picker_selection_visible() -> void:
 	if picker_panel.visible and picker_index < picker_list.get_child_count():
-		picker_scroll.ensure_control_visible(picker_list.get_child(picker_index))
+		var option := picker_list.get_child(picker_index) as Control
+		var top := option.position.y
+		var bottom := top + option.size.y
+		if top < picker_scroll.scroll_vertical:
+			picker_scroll.scroll_vertical = floori(top)
+		elif bottom > picker_scroll.scroll_vertical + picker_scroll.size.y:
+			picker_scroll.scroll_vertical = ceili(bottom - picker_scroll.size.y)
 
 func _on_picker_resized() -> void:
 	await get_tree().process_frame
@@ -280,6 +281,9 @@ func _handle_grid_input(event: InputEvent) -> bool:
 		cursor_col = (cursor_col + 1) % 3 as Column
 		_update_cursor()
 		return true
+	elif event.is_action_pressed("tactics_swap_down"):
+		_swap_row_down(cursor_row)
+		return true
 	elif event.is_action_pressed("action_confirm"):
 		var tactics = party[character_index].tactics
 		if cursor_row < tactics.size():
@@ -305,6 +309,15 @@ func _handle_grid_input(event: InputEvent) -> bool:
 		close_editor()
 		return true
 	return false
+
+func _swap_row_down(row_index: int) -> void:
+	var tactics := party[character_index].tactics
+	if row_index < 0 or row_index + 1 >= party[character_index].stats.tactic_slot_count() or row_index + 1 >= tactics.size():
+		return
+	var tactic := tactics[row_index]
+	tactics[row_index] = tactics[row_index + 1]
+	tactics[row_index + 1] = tactic
+	_refresh_display()
 
 func _handle_condition_picker_input(event: InputEvent) -> bool:
 	var conditions = Tactic.all_conditions()

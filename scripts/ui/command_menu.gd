@@ -22,6 +22,7 @@ var submenu_index: int = 0
 var submenu_stack: Array[Array] = []
 
 func setup() -> void:
+	GoStyle.style_hud_panel(self)
 	list = VBoxContainer.new()
 	add_child(list)
 	visible = false
@@ -37,20 +38,23 @@ func _build_menu() -> void:
 	else:
 		_build_main_menu()
 	_update_selection()
+	list.custom_minimum_size.x = 0
+	for label in list.get_children():
+		list.custom_minimum_size.x = maxf(list.custom_minimum_size.x, label.get_combined_minimum_size().x)
 
 func _build_main_menu() -> void:
 	for i in range(actions.size()):
-		var label = Label.new()
+		var label = GoStyle.one_line(GoStyle.label(""))
 		label.text = actions[i]
-		label.add_theme_font_size_override("font_size", 20)
 		label.name = "Action" + str(i)
+		SelectionChevron.attach(label, true)
 		list.add_child(label)
 
 func _build_submenu() -> void:
 	for i in range(submenu_items.size()):
-		var label = Label.new()
-		label.add_theme_font_size_override("font_size", 20)
+		var label = GoStyle.one_line(GoStyle.label(""))
 		label.name = "Item" + str(i)
+		SelectionChevron.attach(label, true)
 		list.add_child(label)
 
 func open_menu() -> void:
@@ -92,27 +96,18 @@ func _update_selection() -> void:
 			if submenu_items[i].get("kind", "") == "school":
 				text = submenu_items[i]["name"]
 			elif submenu_items[i].has("mp_cost"):
-				text = submenu_items[i]["name"] + " (" + str(submenu_items[i]["mp_cost"]) + " MP)"
+				text = submenu_items[i]["name"] + "\t" + str(submenu_items[i]["mp_cost"])
 			else:
-				text = submenu_items[i]["name"] + " x" + str(submenu_items[i]["count"])
+				text = submenu_items[i]["name"] + "\tx" + str(submenu_items[i]["count"])
 		else:
 			text = actions[i]
 
-		if i == selected_index:
-			if is_locked:
-				label.add_theme_color_override("font_color", Color.GREEN)
-				label.text = "> " + text + " <"
-			else:
-				label.add_theme_color_override("font_color", Color.YELLOW)
-				label.text = "> " + text
+		label.text = text
+		SelectionChevron.set_selected(label, i == selected_index, is_locked)
+		if in_submenu and (submenu_items[i].get("count", 1) <= 0 or submenu_items[i].get("disabled", false)):
+			label.add_theme_color_override("font_color", GoUi.color(GoTheme.MUTED))
 		else:
-			if in_submenu and submenu_items[i].get("count", 1) <= 0:
-				label.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
-			elif in_submenu and submenu_items[i].get("disabled", false):
-				label.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
-			else:
-				label.add_theme_color_override("font_color", Color.WHITE)
-			label.text = "  " + text
+			label.remove_theme_color_override("font_color")
 
 func handle_input(event: InputEvent) -> bool:
 	if not is_open or is_locked:

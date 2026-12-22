@@ -299,10 +299,7 @@ func _execute_spell(spell: Dictionary) -> void:
 			if enemy != charge_target:
 				spell_cast.emit(self, String(spell["id"]), enemy)
 			var varied_power := power * randf_range(0.9, 1.1)
-			var damage: int = enemy.take_spell_hit(varied_power, elements, stats.roll_critical_hit())
-			if damage > 0:
-				if enemy.state == Enemy.State.DEAD:
-					gain_exp(10 * enemy.stats.level)
+			FireProjectile.launch_damage(self, enemy, FireProjectile.element_color(spell["element"]), &"spell", varied_power, elements, stats.roll_critical_hit())
 	elif spell["effect"] == &"heal":
 		var target := charge_target as PlayerCharacter
 		var before := target.stats.current_hp

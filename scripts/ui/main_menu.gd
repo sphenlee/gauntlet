@@ -14,14 +14,14 @@ var party_summaries: VBoxContainer
 var party_rows: Array[Dictionary] = []
 
 func setup(p_party: Array[PlayerCharacter]) -> void:
+	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
 	party = p_party
 	var vbox = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
 	add_child(vbox)
 
-	var title = Label.new()
+	var title = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_TITLE))
 	title.text = "Menu"
-	title.add_theme_font_size_override("font_size", 36)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
@@ -51,9 +51,8 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	party_column.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(party_column)
 
-	var party_title = Label.new()
+	var party_title = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_SUBTITLE))
 	party_title.text = "Party"
-	party_title.add_theme_font_size_override("font_size", 26)
 	party_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	party_column.add_child(party_title)
 
@@ -71,10 +70,10 @@ func _build_menu() -> void:
 		list.remove_child(child)
 		child.free()
 	for i in range(entries.size()):
-		var label = Label.new()
+		var label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_SUBTITLE))
 		label.text = entries[i]
-		label.add_theme_font_size_override("font_size", 28)
 		label.name = "Entry" + str(i)
+		SelectionChevron.attach(label)
 		list.add_child(label)
 	_update_selection()
 
@@ -85,7 +84,7 @@ func _build_party_summaries() -> void:
 	party_rows.clear()
 
 	for i in range(party.size()):
-		var card := PanelContainer.new()
+		var card := GoStyle.card()
 		card.name = "CharacterSummary" + str(i)
 		card.custom_minimum_size = Vector2(430, 92)
 		party_summaries.add_child(card)
@@ -97,15 +96,21 @@ func _build_party_summaries() -> void:
 		var header := HBoxContainer.new()
 		card_content.add_child(header)
 
-		var name_label := Label.new()
+		var icon_size := GoUi.metric(GoTheme.ICON_SIZE)
+		var leader_space := Control.new()
+		leader_space.custom_minimum_size = Vector2(icon_size, icon_size)
+		header.add_child(leader_space)
+		var leader_icon := GoUi.icons().node(GoIconSet.STAR, icon_size)
+		leader_icon.name = "LeaderIcon"
+		leader_space.add_child(leader_icon)
+
+		var name_label := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_BODY))
 		name_label.name = "CharacterName"
-		name_label.add_theme_font_size_override("font_size", 19)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(name_label)
 
-		var level_sp_label := Label.new()
+		var level_sp_label := GoStyle.one_line(GoStyle.label(""))
 		level_sp_label.name = "LevelSPLabel"
-		level_sp_label.add_theme_font_size_override("font_size", 16)
 		header.add_child(level_sp_label)
 
 		var hp_row := _make_progress_row("HPLabel", "HPBar")
@@ -117,6 +122,7 @@ func _build_party_summaries() -> void:
 
 		party_rows.append({
 			"name": name_label,
+			"leader_icon": leader_icon,
 			"level_sp": level_sp_label,
 			"hp_label": hp_row["label"],
 			"hp_bar": hp_row["bar"],
@@ -132,15 +138,19 @@ func _make_progress_row(label_name: String, bar_name: String) -> Dictionary:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 
-	var label := Label.new()
+	var label := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
 	label.name = label_name
 	label.custom_minimum_size.x = 90
-	label.add_theme_font_size_override("font_size", 14)
 	row.add_child(label)
 
-	var bar := ProgressBar.new()
+	var bar := GoBar.new()
 	bar.name = bar_name
-	bar.show_percentage = false
+	bar.readout = GoBar.Readout.NONE
+	bar.thickness = 14
+	match bar_name:
+		"HPBar": bar.ink = GoUi.color(GoTheme.DANGER_FILL)
+		"MPBar": bar.ink = GoUi.color(GoTheme.INFO_FILL)
+		"EXPBar": bar.ink = GoUi.color(GoTheme.SUCCESS_FILL)
 	bar.custom_minimum_size.y = 14
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(bar)
@@ -156,27 +166,25 @@ func _update_party_summaries() -> void:
 		var stats := character.stats
 		var summary: Dictionary = party_rows[i]
 		var name_label := summary["name"] as Label
+		var leader_icon := summary["leader_icon"] as Control
 		var level_sp_label := summary["level_sp"] as Label
 		var hp_label := summary["hp_label"] as Label
-		var hp_bar := summary["hp_bar"] as ProgressBar
+		var hp_bar := summary["hp_bar"] as GoBar
 		var mp_label := summary["mp_label"] as Label
-		var mp_bar := summary["mp_bar"] as ProgressBar
+		var mp_bar := summary["mp_bar"] as GoBar
 		var exp_label := summary["exp_label"] as Label
-		var exp_bar := summary["exp_bar"] as ProgressBar
+		var exp_bar := summary["exp_bar"] as GoBar
 
 		name_label.text = stats.character_name
-		name_label.add_theme_color_override("font_color", Color.CYAN if character.is_leader else Color.WHITE)
+		leader_icon.visible = character.is_leader
 		level_sp_label.text = "Lv %d  |  SP %d" % [stats.level, stats.skill_points]
 		hp_label.text = "HP %d/%d" % [stats.current_hp, stats.max_hp]
-		hp_bar.max_value = maxf(1.0, stats.max_hp)
-		hp_bar.value = stats.current_hp
+		hp_bar.set_values(stats.current_hp, maxf(1.0, stats.max_hp), false)
 		mp_label.text = "MP %d/%d" % [stats.current_mp, stats.max_mp]
-		mp_bar.max_value = maxf(1.0, stats.max_mp)
-		mp_bar.value = stats.current_mp
+		mp_bar.set_values(stats.current_mp, maxf(1.0, stats.max_mp), false)
 		var exp_threshold := stats.exp_to_next_level()
 		exp_label.text = "EXP %d/%d" % [stats.experience, exp_threshold]
-		exp_bar.max_value = maxf(1.0, exp_threshold)
-		exp_bar.value = stats.experience
+		exp_bar.set_values(stats.experience, maxf(1.0, exp_threshold), false)
 
 func open_menu(reset_selection: bool = true) -> void:
 	is_open = true
@@ -198,12 +206,7 @@ func _process(_delta: float) -> void:
 func _update_selection() -> void:
 	for i in range(list.get_child_count()):
 		var label = list.get_child(i) as Label
-		if i == selected_index:
-			label.add_theme_color_override("font_color", Color.YELLOW)
-			label.text = "> " + entries[i]
-		else:
-			label.add_theme_color_override("font_color", Color.WHITE)
-			label.text = "  " + entries[i]
+		SelectionChevron.set_selected(label, i == selected_index)
 
 func handle_input(event: InputEvent) -> bool:
 	if not is_open:

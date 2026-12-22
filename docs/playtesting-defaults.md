@@ -195,10 +195,10 @@ enemy must have an affinity:
 
 | Enemy | Weakness | Resistance | Absorption | Immunity |
 |---|---|---|---|---|
-| Goblin | None | None | None | None |
-| Orc | None | None | None | None |
-| Skeleton | Fire | Ice | None | None |
-| Slime | Random, or none | None | Random, or none | Random, or none |
+| Skeleton Minion | None | None | None | None |
+| Skeleton Warrior | None | None | None | None |
+| Skeleton Rogue | Fire | Ice | None | None |
+| Skeleton Mage | Random, or none | None | Random, or none | Random, or none |
 
 Apply each distinct element's multiplier once and multiply them together.
 For example, Fire + Ice against the Skeleton gives `1.5 * 0.5 = 0.75`.
