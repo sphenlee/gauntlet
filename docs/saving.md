@@ -2,8 +2,9 @@
 
 On startup, choose one of ten numbered slots with the keyboard or gamepad.
 An empty slot starts a new game; an occupied slot loads its checkpoint.
-The game saves automatically after the last enemy is defeated and the portal
-opens. A new game has no save until its first arena is cleared. It does not save
+The game awards the arena-clear EXP bonus to living party members and saves
+automatically after the last enemy is defeated and the portal opens. A new game
+has no save until its first arena is cleared. It does not save
 when you exit, enter another arena, change skills or tactics, use items, or make
 other changes after the portal opens. Loading restores the cleared arena with no
 enemies and its portal ready; positions, action charges and targeting are not saved.
@@ -65,7 +66,8 @@ Each character entry contains:
   are defined in [skill_grid.gd](../resources/skill_grid.gd). Core IDs include
   `hp_1`, `str_1`, `tactic_1`, and `potion_capacity`. Job IDs use
   `<slot>_<job>_<node>`, for example `1_green_mage_spell_terra` or
-  `2_knight_weapon_1`. Slot 1 is the primary job; slot 2 is the secondary.
+  `2_knight_weapon_1` or `2_knight_technique_disrupting_strike`. Slot 1 is the
+  primary job; slot 2 is the secondary.
   Editing can grant nodes without adjacency or SP purchase history, but job
   nodes must belong to selected jobs and no more than three infusion-slot
   nodes may be learned across both jobs.
@@ -78,15 +80,16 @@ Valid tactic conditions are `none`, `enemy_any`, `enemy_closest`,
 `enemy_weak_to_lightning`, `enemy_weak_to_fire`, `enemy_weak_to_air`,
 `enemy_weak_to_ice`, `enemy_vulnerable_to_earth`, `enemy_vulnerable_to_water`,
 `enemy_vulnerable_to_lightning`, `enemy_vulnerable_to_fire`, `enemy_vulnerable_to_air`,
-`enemy_vulnerable_to_ice`, `enemy_highest_hp`, `enemy_lowest_hp`, `enemy_sleeping`,
+`enemy_vulnerable_to_ice`, `enemy_highest_hp`, `enemy_lowest_hp`, `enemy_highest_def`, `enemy_sleeping`,
 `enemy_blinded`, `enemy_not_sleeping`, `enemy_hp_lt_50`, `enemy_clustered`, `ally_ko`, `ally_hp_lt_75`, `ally_hp_lt_50`, and
 `ally_any`. Actions are `none`, `attack`, `item_potion`, `item_hi_potion`,
 `item_revive`, and `spell_<id>` for any spell defined in the spell catalog,
-for example `spell_pyre`. The retired prototype action `spell_fire` is
+for example `spell_pyre`, plus `technique_<id>` for any technique in the
+catalog, for example `technique_disrupting_strike`. The retired prototype action `spell_fire` is
 migrated to `spell_pyre` on load, keeping the row's enabled state. Spell rows
 for unlearned spells are kept and shown as unavailable in the tactics editor,
-but omitted from the action picker. The tactic is skipped until the spell is
-learned and affordable.
+but omitted from the action picker. Technique rows follow the same rule.
+The tactic is skipped until its spell or technique is learned and affordable.
 
 Item maximums, tactic-row capacity, weapon power bonuses, spell unlocks and
 infusion slot counts are derived from learned nodes; do not add them as

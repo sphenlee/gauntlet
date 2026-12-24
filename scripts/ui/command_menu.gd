@@ -4,6 +4,7 @@ extends PanelContainer
 signal action_selected(action: String)
 signal item_selected(item_id: String)
 signal magic_selected(spell_id: String)
+signal technique_selected(technique_id: String)
 signal school_selected(school_id: String)
 signal menu_cancelled
 
@@ -96,9 +97,9 @@ func _update_selection() -> void:
 			if submenu_items[i].get("kind", "") == "school":
 				text = submenu_items[i]["name"]
 			elif submenu_items[i].has("mp_cost"):
-				text = submenu_items[i]["name"] + "\t" + str(submenu_items[i]["mp_cost"])
+				text = submenu_items[i]["name"] + "  " + str(submenu_items[i]["mp_cost"])
 			else:
-				text = submenu_items[i]["name"] + "\tx" + str(submenu_items[i]["count"])
+				text = submenu_items[i]["name"] + "  x" + str(submenu_items[i]["count"])
 		else:
 			text = actions[i]
 
@@ -131,6 +132,8 @@ func handle_input(event: InputEvent) -> bool:
 			if item.get("count", 1) > 0 and not item.get("disabled", false):
 				if item.get("kind", "") == "school":
 					school_selected.emit(item["id"])
+				elif item.get("kind", "") == "technique":
+					technique_selected.emit(item["id"])
 				elif item.has("mp_cost"):
 					magic_selected.emit(item["id"])
 				else:

@@ -34,6 +34,22 @@ func _selection_visible(editor: TacticsEditor) -> bool:
 	var rect := option.get_global_rect()
 	return rect.position.y >= viewport.position.y - 1.0 and rect.end.y <= viewport.end.y + 1.0
 
+func _column_rects(editor: TacticsEditor) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for cell in editor.column_header.get_children():
+		rects.append((cell as Control).get_global_rect())
+	return rects
+
+func _check_columns(editor: TacticsEditor, expected: Array[Rect2]) -> void:
+	for row in editor.grid_container.get_children():
+		var cells := row.get_child(0).get_child(0)
+		for i in range(expected.size()):
+			var rect := (cells.get_child(i) as Control).get_global_rect()
+			_check(absf(rect.position.x - expected[i].position.x) < 1.0 and absf(rect.size.x - expected[i].size.x) < 1.0, "Each tactics cell should align with its header")
+	var actual := _column_rects(editor)
+	for i in range(expected.size()):
+		_check(absf(actual[i].position.x - expected[i].position.x) < 1.0 and absf(actual[i].size.x - expected[i].size.x) < 1.0, "Opening a picker should not move or resize tactics columns")
+
 func _run() -> void:
 	var game := GameManager.new()
 	game.show_startup_picker = false
@@ -41,10 +57,26 @@ func _run() -> void:
 	game.set_process(false)
 	var editor := game.tactics_editor
 	editor.open_editor()
+	await process_frame
+	await process_frame
+	var columns := _column_rects(editor)
+	_check_columns(editor, columns)
+	var toggle := editor.grid_container.get_child(0).get_child(0).get_child(0).get_child(0) as Label
+	var icon := toggle.get_node("ToggleIcon") as TextureRect
+	_check(toggle.text.is_empty() and icon.texture == GoUi.icons().texture(GoIconSet.CHECK) and toggle.tooltip_text == "Enabled", "An enabled tactic should show the enabled icon")
+	_press(editor, &"action_confirm")
+	toggle = editor.grid_container.get_child(0).get_child(0).get_child(0).get_child(0) as Label
+	icon = toggle.get_node("ToggleIcon") as TextureRect
+	_check(toggle.text.is_empty() and icon.texture == GoUi.icons().texture(GoIconSet.CLOSE) and toggle.tooltip_text == "Disabled", "A disabled tactic should show the disabled icon")
+	_press(editor, &"action_confirm")
+	_check(editor.swap_hint_label.get_global_rect().end.y <= editor.get_global_rect().end.y and editor.swap_hint_label.get_global_rect().position.y > editor.grid_container.get_global_rect().end.y, "Controller and keyboard hints should be at the bottom of the editor")
+	for mapping in ["D-pad", "arrows", "X / Enter", "□ / S", "L1/R1 / Q/E", "Circle / Backspace"]:
+		_check(editor.swap_hint_label.text.contains(mapping), "The footer should show the %s mapping" % mapping)
 	editor.cursor_col = TacticsEditor.Column.CONDITION
 	_press(editor, &"action_confirm")
 	await process_frame
 	await process_frame
+	_check_columns(editor, columns)
 	_check(editor.picker_panel.get_global_rect().position.x >= editor.grid_container.get_global_rect().end.x, "Condition picker should be to the right of the tactics rows")
 	var fire_index := Tactic.all_conditions().find(Tactic.Condition.ENEMY_WEAK_TO_FIRE)
 	for i in range(fire_index):
@@ -89,6 +121,7 @@ func _run() -> void:
 	_press(editor, &"action_confirm")
 	await process_frame
 	await process_frame
+	_check_columns(editor, columns)
 	_check(editor.picker_panel.get_global_rect().position.x >= editor.grid_container.get_global_rect().end.x, "Action picker should be to the right of the tactics rows")
 	var sixth := editor.picker_list.get_child(5) as Control
 	_check(sixth.get_global_rect().end.y <= editor.picker_scroll.get_global_rect().end.y, "Action picker should use available space beyond five options")
@@ -128,6 +161,24 @@ func _run() -> void:
 		elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X:
 			square_button_bound = true
 	_check(swap_key_bound and square_button_bound, "Tactics row swap should bind S and the Square controller button")
+
+	editor.offset_bottom = 0
+	for node in SkillGrid.core_nodes():
+		if node["effect"] == SkillGrid.Effect.TACTIC_SLOT:
+			game.party[0].stats.learned_skill_ids.append(node["id"])
+	editor._refresh_display()
+	await process_frame
+	await process_frame
+	_check(editor.grid_container.get_child_count() == 10, "All unlocked tactics rows should be displayed")
+	_check_columns(editor, columns)
+	_check(editor.swap_hint_label.get_global_rect().position.y >= editor.grid_container.get_global_rect().end.y and editor.swap_hint_label.get_global_rect().end.y <= editor.get_global_rect().end.y, "All ten tactics rows and the footer should fit in the editor")
+	_check(editor.get_global_rect().end.x <= root.get_visible_rect().end.x and editor.swap_hint_label.get_global_rect().end.x <= editor.get_global_rect().end.x, "Control mappings should fit inside the editor and viewport")
+	editor.cursor_col = TacticsEditor.Column.CONDITION
+	_press(editor, &"action_confirm")
+	await process_frame
+	await process_frame
+	_check_columns(editor, columns)
+	_check(editor.picker_panel.get_global_rect().end.x <= editor.get_global_rect().end.x and editor.swap_hint_label.get_global_rect().position.y >= editor.grid_container.get_global_rect().end.y, "The picker and footer should fit alongside ten tactics rows")
 
 	game.queue_free()
 	if failures == 0:

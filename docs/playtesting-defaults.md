@@ -51,14 +51,14 @@ the other four stats have two. This distribution is provisional.
 Each unlocked job area contains 36 cells including three infusion-slot nodes.
 These content counts are provisional:
 
-| Job | Spell nodes | Stat nodes | Magic-strength nodes | Weapon-power nodes | Slot nodes |
-|---|---:|---:|---:|---:|---:|
-| Knight | 0 | 18 | 0 | 15 | 3 |
-| Two-handed job | 0 | 18 | 0 | 15 | 3 |
-| Archer | 0 | 18 | 0 | 15 | 3 |
-| Green Mage | 13 | 12 | 8 | 0 | 3 |
-| Blue Mage | 10 | 12 | 11 | 0 | 3 |
-| Red Mage | 12 | 12 | 9 | 0 | 3 |
+| Job | Spell nodes | Technique nodes | Stat nodes | Magic-strength nodes | Weapon-power nodes | Slot nodes |
+|---|---:|---:|---:|---:|---:|---:|
+| Knight | 0 | 2 | 18 | 0 | 13 | 3 |
+| Two-handed job | 0 | 2 | 18 | 0 | 13 | 3 |
+| Archer | 0 | 2 | 18 | 0 | 13 | 3 |
+| Green Mage | 13 | 0 | 12 | 8 | 0 | 3 |
+| Blue Mage | 10 | 0 | 12 | 11 | 0 | 3 |
+| Red Mage | 12 | 0 | 12 | 9 | 0 | 3 |
 
 For each weapon job's 18 stat nodes, use six HP, four STR, four DEF, two AGL,
 one MP and one LCK. For each mage's 12 stat nodes, use four MP, three AGL,
@@ -69,8 +69,37 @@ weapon's POW; this is a provisional way to make both jobs useful.
 Place the three slot nodes on the outermost ring, and arrange the remaining
 nodes so each has a path from the core that never requires a slot node.
 Validate connectivity for both halves with all slot nodes blocked. A precise
-cell-by-cell arrangement and a name for the two-handed job remain content
-work; these defaults do not invent extra weapon abilities.
+cell-by-cell arrangement and a name for the two-handed job remain content work.
+
+## Techniques
+
+Each technique costs 3 SP to learn. All use the primary weapon's range and
+normal physical hit, critical and sleep-waking rules, even when learned from a
+secondary job. Multipliers apply to weapon attack power before enemy defense.
+Techniques do not restore MP; ordinary damaging attacks still restore 2 MP.
+
+| Job | Technique | Effect | MP | Charge |
+|---|---|---|---:|---:|
+| Knight | Disrupting Strike | 1x hit; reset an active enemy charge | 12 | 0.8 s |
+| Knight | Weakening Strike | 1x hit; enemy attack power -25% for 12 s | 16 | 0.9 s |
+| Two-handed | Heavy Blow | 1.5x hit | 20 | 1.2 s |
+| Two-handed | Sweeping Strike | 0.8x hit per enemy within 3 units of target | 24 | 1.2 s |
+| Archer | Pinning Shot | 1x hit; enemy charge speed -50% for 12 s | 16 | 0.9 s |
+| Archer | Piercing Shot | 1x hit, ignoring 50% of enemy DEF | 16 | 0.9 s |
+
+Statuses and disruption require positive damage; reapplying a status refreshes
+its timer. Repeated interruptions are allowed. A disruptive hit still resolves
+and costs MP if the enemy has finished charging. Status timers pause with the
+game and clear with other enemy statuses. Enemy info shows weakened as `WK` and
+pinned as `PN`. Pinning does not affect movement.
+
+Select Techniques from the command menu, then a learned ability and enemy in
+weapon range. Tactics can charge while approaching an out-of-range target;
+an invalid target or insufficient MP cancels without spending MP. Tactics use
+Disrupting Strike only against a charging enemy, skip already-weakened or
+pinned targets, and require two living enemies in the sweep's 3-unit radius.
+Use Enemy - Highest DEF to target the enemy with the most DEF. Put Attack
+after technique rows to fall back when a technique cannot be used.
 
 ## Weapons
 

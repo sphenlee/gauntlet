@@ -69,7 +69,7 @@ them explicitly provisional rather than treating them as established design.
 
 - Add per-character SP, learned node IDs and job selections, separate from the
   shared definitions of grid nodes and jobs. Start with 5 SP at level 1 and
-  award 5 SP for **each** level gained; account for an EXP award that crosses
+  award 2 SP for **each** level gained; account for an EXP award that crosses
   multiple levels and retain existing stat growth and HP healing on level-up.
 - Define stable IDs, hex coordinates/neighbors, node costs and effects. The
   portrait cell starts active; only an unlearned, visible node adjacent to an

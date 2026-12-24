@@ -32,10 +32,11 @@ increase MAG for damage spells of every school; they do not affect weapon
 attacks or fixed-percentage healing.
 
 MP is refilled when entering a new arena. There is no passive MP regeneration or
-spell refund. A weapon attack that deals damage restores 2 MP to its user, up to
+spell refund. A normal weapon attack that deals damage restores 2 MP to its user, up to
 their maximum; ineffective attacks and items do not restore MP. Level-ups restore
 HP but do not refill MP during an encounter. Spell costs and timings are
 provisional; see [playtesting defaults](./playtesting-defaults.md).
+Physical techniques consume MP and do not restore it.
 
 Reapplying Shell, Darkness or Sleep refreshes its duration to 30 seconds; their
 effects do not stack. Status timers pause while the game is paused.

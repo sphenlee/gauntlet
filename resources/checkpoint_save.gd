@@ -27,6 +27,7 @@ const CONDITIONS := {
 	"enemy_vulnerable_to_ice": Tactic.Condition.ENEMY_VULNERABLE_TO_ICE,
 	"enemy_highest_hp": Tactic.Condition.ENEMY_HIGHEST_HP,
 	"enemy_lowest_hp": Tactic.Condition.ENEMY_LOWEST_HP,
+	"enemy_highest_def": Tactic.Condition.ENEMY_HIGHEST_DEF,
 	"enemy_sleeping": Tactic.Condition.ENEMY_SLEEPING,
 	"enemy_blinded": Tactic.Condition.ENEMY_BLINDED,
 	"enemy_not_sleeping": Tactic.Condition.ENEMY_NOT_SLEEPING,
@@ -43,6 +44,7 @@ const ACTIONS := {
 	"item_revive": Tactic.Action.ITEM_REVIVE,
 }
 const SPELL_PREFIX := "spell_"
+const TECHNIQUE_PREFIX := "technique_"
 const LEGACY_ACTIONS := {"spell_fire": "spell_pyre"}
 const ITEM_BASE := {"potion": 3, "hi_potion": 1, "revive": 1}
 const MAX_NUMBER := 1000000
@@ -250,7 +252,8 @@ func _validate_character(entry: Variant, index: int, version: int) -> Dictionary
 		if action is String:
 			action = LEGACY_ACTIONS.get(action, action)
 		var spell_id := StringName(String(action).trim_prefix(SPELL_PREFIX)) if action is String and action.begins_with(SPELL_PREFIX) else &""
-		var known_action: bool = action is String and (ACTIONS.has(action) or (spell_id != &"" and not SpellBook.definition(spell_id).is_empty()))
+		var technique_id := StringName(String(action).trim_prefix(TECHNIQUE_PREFIX)) if action is String and action.begins_with(TECHNIQUE_PREFIX) else &""
+		var known_action: bool = action is String and (ACTIONS.has(action) or (spell_id != &"" and not SpellBook.definition(spell_id).is_empty()) or (technique_id != &"" and not TechniqueBook.definition(technique_id).is_empty()))
 		if not condition is String or not CONDITIONS.has(condition) or not known_action:
 			return _error("%s.tactics[%d] has an unknown condition or action" % [path, row_index])
 		var tactic := Tactic.new()
@@ -259,6 +262,9 @@ func _validate_character(entry: Variant, index: int, version: int) -> Dictionary
 		if spell_id != &"":
 			tactic.action = Tactic.Action.SPELL
 			tactic.spell_id = spell_id
+		elif technique_id != &"":
+			tactic.action = Tactic.Action.TECHNIQUE
+			tactic.spell_id = technique_id
 		else:
 			tactic.action = ACTIONS[action]
 		tactics.append(tactic)
@@ -283,4 +289,6 @@ static func _error(message: String) -> Dictionary:
 static func _action_key(tactic: Tactic) -> String:
 	if tactic.is_spell():
 		return SPELL_PREFIX + String(tactic.spell_id)
+	if tactic.action == Tactic.Action.TECHNIQUE:
+		return TECHNIQUE_PREFIX + String(tactic.spell_id)
 	return ACTIONS.find_key(tactic.action)

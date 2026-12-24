@@ -45,7 +45,8 @@ func _run() -> void:
 	await process_frame
 	var first_save := saves.read_slot(1)
 	_check(first_save["ok"] and first_save["arena"] == 1, "The first victory should save the cleared arena")
-	_check(first_save["characters"][0]["stats"].current_mp == 2 and first_save["characters"][0]["stats"].experience == 10, "The final attack's MP and EXP should be saved")
+	_check(first_save["characters"][0]["stats"].current_mp == 2 and first_save["characters"][0]["stats"].experience == 25, "The final attack's MP, killing-blow EXP and clear EXP should be saved")
+	_check(first_save["characters"][1]["stats"].experience == 15 and first_save["characters"][2]["stats"].experience == 15, "Other living characters should receive clear EXP before saving")
 	_check(game.save_confirmation.visible and game.save_confirmation.text == "Game saved", "Clearing an arena should show a save confirmation")
 	_check(game.save_confirmation.anchor_left == 0.0 and game.save_confirmation.anchor_top == 0.0, "Save confirmation should be anchored at the top left")
 	await create_timer(2.2).timeout
@@ -223,27 +224,35 @@ func _test_checkpoint_timing() -> void:
 	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == before, "Game-over reset must preserve the previous checkpoint")
 	game.party[1].stats.current_hp = 0
 	game.party[1].state = PlayerCharacter.State.DEAD
+	for member in game.party:
+		member.stats.experience = 0
 	game.party[0].stats.current_hp = 1
 	game.party[2].stats.current_hp = 1
 	game.items["potion"]["count"] = 0
 	for enemy in game.enemies.slice(0, -1):
 		enemy.take_hit(100000)
 	_check(FileAccess.get_file_as_string(saves.slot_path(1)) == before and not game.arena.portal_active, "Defeating some enemies must not save or open the portal")
+	_check(game.party[0].stats.experience == 0, "Defeating some enemies must not award clear EXP")
 	game.enemies.back().take_hit(100000)
 	await process_frame
 	_check(game.arena.portal_active and game.save_confirmation.visible, "Defeating the last enemy should open the portal and show the autosave confirmation")
 	var checkpoint := saves.read_slot(1)
 	_check(checkpoint["ok"] and checkpoint["arena"] == 11, "Clearing an arena should save the current stage")
 	_check(checkpoint["characters"][0]["stats"].skill_points == game.party[0].stats.skill_points, "Checkpoint should include progression earned since the previous arena")
+	_check(checkpoint["characters"][0]["stats"].experience == 53 and checkpoint["characters"][1]["stats"].experience == 0, "Living characters should receive stage 11 EXP before the save; KO characters should not")
+	_check(checkpoint["characters"][2]["stats"].level == 2 and checkpoint["characters"][2]["stats"].experience == 3 and checkpoint["characters"][2]["stats"].skill_points == 7, "Clear EXP level-ups and 2 SP must be saved")
 	_check(checkpoint["characters"][0]["stats"].current_hp == 1 and checkpoint["characters"][1]["stats"].current_hp == 0, "Checkpoint should preserve current HP and KO state")
 	_check(checkpoint["items"]["potion"] == 0, "Checkpoint should preserve the current item stock")
 	var preserved := FileAccess.get_file_as_string(saves.slot_path(1))
+	game._open_portal_and_save(game.current_stage)
+	_check(game.party[0].stats.experience == 53, "The arena-clear bonus must not be awarded twice")
 	game._restore_checkpoint(checkpoint)
 	await process_frame
 	_check(game.enemies.is_empty() and game.arena.portal_active and game.arena.portal.monitoring, "Loading should restore a usable portal in an empty arena")
 	_check(game.party[0].stats.current_hp == 1 and game.party[1].state == PlayerCharacter.State.DEAD and game.items["potion"]["count"] == 0, "Loading should preserve the saved party state and items")
 	game.arena._on_portal_body_entered(game.party[game.party_leader_index])
 	_check(game.current_stage == 12, "The loaded portal should advance to the next stage")
+	_check(game.party[0].stats.experience == 53 and game.party[1].stats.experience == 0, "Loading and advancing must not award the clear bonus again")
 	for member in game.party:
 		_check(member.stats.current_hp == member.stats.max_hp and member.state != PlayerCharacter.State.DEAD, "Every party member should enter the next arena fully healed")
 	_check(game.items["potion"]["count"] == game.items["potion"]["max"], "Entering the next arena should replenish items")

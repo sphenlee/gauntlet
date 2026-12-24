@@ -34,9 +34,6 @@ var death_position: Vector3 = Vector3.ZERO
 var manual_movement_active: bool = false
 var shell_remaining: float = 0.0
 
-# Formation offset for followers
-var formation_offset: Vector3 = Vector3.ZERO
-
 # Tactics
 var tactics: Array[Tactic] = []
 var tactic_cooldown: float = 0.0
@@ -138,7 +135,11 @@ func _handle_idle(_delta: float) -> void:
 
 func _handle_charging(delta: float) -> void:
 	var is_magic := charge_action.begins_with("magic:")
+	var is_technique := charge_action.begins_with("technique:")
 	var spell := SpellBook.definition(StringName(charge_action.trim_prefix("magic:"))) if is_magic else {}
+	if is_technique and not _technique_valid(TechniqueBook.definition(StringName(charge_action.trim_prefix("technique:")))):
+		cancel_charge()
+		return
 	if is_magic and (spell.is_empty() or not SpellBook.is_learned(stats, spell["id"]) or stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, charge_target)):
 		cancel_charge()
 		return
@@ -210,7 +211,7 @@ func _on_last_enemy_exiting() -> void:
 func cancel_charge() -> void:
 	if state == State.CHARGING:
 		manual_movement_active = false
-		if charge_action.begins_with("magic:"):
+		if charge_action.begins_with("magic:") or charge_action.begins_with("technique:"):
 			velocity.x = 0.0
 			velocity.z = 0.0
 		state = State.IDLE
@@ -223,6 +224,11 @@ func _execute_action() -> void:
 	if charge_action.begins_with("magic:"):
 		var spell := SpellBook.definition(StringName(charge_action.trim_prefix("magic:")))
 		if spell.is_empty() or not SpellBook.is_learned(stats, spell["id"]) or stats.current_mp < spell["mp_cost"] or not SpellBook.valid_target(spell, charge_target) or global_position.distance_to(charge_target.global_position) > spell["range"]:
+			cancel_charge()
+			return
+	if charge_action.begins_with("technique:"):
+		var technique := TechniqueBook.definition(StringName(charge_action.trim_prefix("technique:")))
+		if not _technique_valid(technique) or global_position.distance_to(charge_target.global_position) > stats.weapon_range:
 			cancel_charge()
 			return
 	state = State.ACTING
@@ -247,6 +253,8 @@ func _execute_action() -> void:
 				charge_target.take_hit(damage)
 	elif charge_action.begins_with("magic:") and charge_target and is_instance_valid(charge_target):
 		_execute_spell(SpellBook.definition(StringName(charge_action.trim_prefix("magic:"))))
+	elif charge_action.begins_with("technique:") and charge_target and is_instance_valid(charge_target):
+		_execute_technique(TechniqueBook.definition(StringName(charge_action.trim_prefix("technique:"))))
 	elif charge_action.begins_with("item:") and charge_target and is_instance_valid(charge_target):
 		var item_id = charge_action.trim_prefix("item:")
 		match item_id:
@@ -276,6 +284,34 @@ func _calculate_damage() -> int:
 	# Simple variance
 	var variance = randf_range(0.85, 1.15)
 	return maxi(1, int(base_damage * variance))
+
+func _technique_valid(technique: Dictionary) -> bool:
+	return not technique.is_empty() and TechniqueBook.is_learned(stats, technique["id"]) and stats.current_mp >= technique["mp_cost"] and TechniqueBook.valid_target(charge_target)
+
+func _execute_technique(technique: Dictionary) -> void:
+	stats.current_mp -= technique["mp_cost"]
+	var targets: Array[Enemy] = []
+	if technique["id"] == &"sweeping_strike":
+		for candidate in get_tree().get_nodes_in_group("enemies"):
+			if candidate is Enemy and TechniqueBook.valid_target(candidate) and candidate.global_position.distance_to(charge_target.global_position) <= TechniqueBook.AREA_RADIUS:
+				targets.append(candidate)
+	else:
+		targets.append(charge_target as Enemy)
+	for enemy in targets:
+		var damage := maxi(1, int(_calculate_damage() * float(technique["power"])))
+		var defense_factor := 0.5 if technique["id"] == &"piercing_shot" else 1.0
+		var dealt := enemy.take_hit(damage, [], stats.roll_critical_hit(), defense_factor)
+		if dealt <= 0:
+			continue
+		if enemy.state == Enemy.State.DEAD:
+			gain_exp(10 * enemy.stats.level)
+			continue
+		match technique["id"]:
+			&"disrupting_strike":
+				if enemy.state == Enemy.State.CHARGING:
+					enemy.charge_time = 0.0
+			&"weakening_strike": enemy.weakened_remaining = TechniqueBook.STATUS_DURATION
+			&"pinning_shot": enemy.pinned_remaining = TechniqueBook.STATUS_DURATION
 
 func _execute_spell(spell: Dictionary) -> void:
 	if spell["effect"] not in [&"damage", &"heal", &"revive", &"shell", &"darkness", &"sleep"]:
@@ -373,6 +409,8 @@ func get_charge_text() -> String:
 		display = display.trim_prefix("item:").replace("_", " ").capitalize()
 	elif display.begins_with("magic:"):
 		display = display.trim_prefix("magic:").replace("_", " ").capitalize()
+	elif display.begins_with("technique:"):
+		display = display.trim_prefix("technique:").replace("_", " ").capitalize()
 	if state == State.CHARGING:
 		return display.capitalize() + "..."
 	elif state == State.ACTING:
@@ -401,11 +439,10 @@ func apply_leader_input(input_dir: Vector2, cam_basis: Basis) -> void:
 func follow_target(target_pos: Vector3, _delta: float) -> void:
 	if state != State.IDLE or is_leader:
 		return
-	var desired = target_pos + formation_offset
-	var dist = global_position.distance_to(desired)
-	if dist > 1.0:
-		var dir = (desired - global_position).normalized()
-		dir.y = 0
+	var direction := target_pos - global_position
+	direction.y = 0
+	if direction.length() > 1.0:
+		var dir := direction.normalized()
 		velocity.x = dir.x * move_speed * 0.8
 		velocity.z = dir.z * move_speed * 0.8
 	else:

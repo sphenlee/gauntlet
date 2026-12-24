@@ -17,7 +17,7 @@ static func evaluate(character: PlayerCharacter, tactics: Array[Tactic], party: 
 		for target in candidates:
 			if is_target_reserved(target, character, party):
 				continue
-			if _check_action_implicit(tactic.action, target, items, character, tactic.spell_id):
+			if _check_action_implicit(tactic.action, target, items, character, tactic.spell_id, enemies):
 				return _build_action(tactic.action, target, tactic.spell_id)
 
 	return {}
@@ -92,6 +92,14 @@ static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party
 			if selected != null:
 				candidates.append(selected)
 
+		Tactic.Condition.ENEMY_HIGHEST_DEF:
+			var selected: Enemy = null
+			for enemy in _alive_enemies(enemies):
+				if selected == null or enemy.stats.defense > selected.stats.defense:
+					selected = enemy
+			if selected != null:
+				candidates.append(selected)
+
 		Tactic.Condition.ENEMY_SLEEPING, Tactic.Condition.ENEMY_BLINDED, Tactic.Condition.ENEMY_NOT_SLEEPING:
 			for enemy in _alive_enemies(enemies):
 				if ((tactic.condition == Tactic.Condition.ENEMY_SLEEPING and enemy.sleep_remaining > 0.0)
@@ -125,7 +133,7 @@ static func _resolve_condition(character: PlayerCharacter, tactic: Tactic, party
 
 	return candidates
 
-static func _check_action_implicit(action: Tactic.Action, target: Node3D, items: Dictionary, character: PlayerCharacter, spell_id: StringName = &"") -> bool:
+static func _check_action_implicit(action: Tactic.Action, target: Node3D, items: Dictionary, character: PlayerCharacter, spell_id: StringName = &"", enemies: Array[Enemy] = []) -> bool:
 	match action:
 		Tactic.Action.ATTACK:
 			# Can only attack enemies
@@ -160,6 +168,9 @@ static func _check_action_implicit(action: Tactic.Action, target: Node3D, items:
 		Tactic.Action.SPELL:
 			return _check_spell(spell_id, target, character)
 
+		Tactic.Action.TECHNIQUE:
+			return _check_technique(spell_id, target, character, enemies)
+
 	return false
 
 static func _build_action(action: Tactic.Action, target: Node3D, spell_id: StringName = &"") -> Dictionary:
@@ -175,6 +186,9 @@ static func _build_action(action: Tactic.Action, target: Node3D, spell_id: Strin
 		Tactic.Action.SPELL:
 			var spell := SpellBook.definition(spell_id)
 			return {"action": "magic:" + String(spell_id), "target": target, "charge_time": float(spell["charge_time"])}
+		Tactic.Action.TECHNIQUE:
+			var technique := TechniqueBook.definition(spell_id)
+			return {"action": "technique:" + String(spell_id), "target": target, "charge_time": float(technique["charge_time"])}
 	return {}
 
 # Range is deliberately not checked: out-of-range casts charge or approach.
@@ -185,6 +199,22 @@ static func _check_spell(spell_id: StringName, target: Node3D, character: Player
 	if character.stats.current_mp < int(spell["mp_cost"]):
 		return false
 	return SpellBook.valid_target(spell, target, true)
+
+static func _check_technique(id: StringName, target: Node3D, character: PlayerCharacter, enemies: Array[Enemy]) -> bool:
+	var technique := TechniqueBook.definition(id)
+	if technique.is_empty() or not TechniqueBook.is_learned(character.stats, id) or character.stats.current_mp < int(technique["mp_cost"]) or not TechniqueBook.valid_target(target):
+		return false
+	var enemy := target as Enemy
+	match id:
+		&"disrupting_strike": return enemy.state == Enemy.State.CHARGING
+		&"weakening_strike": return enemy.weakened_remaining <= 0.0
+		&"pinning_shot": return enemy.pinned_remaining <= 0.0
+		&"sweeping_strike":
+			for other in enemies:
+				if other != enemy and TechniqueBook.valid_target(other) and enemy.global_position.distance_to(other.global_position) <= TechniqueBook.AREA_RADIUS:
+					return true
+			return false
+	return true
 
 static func _alive_enemies(enemies: Array[Enemy]) -> Array[Enemy]:
 	var alive: Array[Enemy] = []

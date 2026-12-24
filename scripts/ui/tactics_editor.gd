@@ -6,6 +6,8 @@ signal editor_closed
 enum Column { TOGGLE, CONDITION, ACTION }
 enum EditorState { GRID, CONDITION_PICKER, ACTION_PICKER }
 
+const COLUMN_WIDTHS := [60, 300, 240]
+
 var party: Array[PlayerCharacter] = []
 var character_index: int = 0
 var cursor_row: int = 0
@@ -15,6 +17,7 @@ var picker_index: int = 0
 var action_picker_choices: Array[Dictionary] = []
 
 var grid_container: VBoxContainer
+var column_header: HBoxContainer
 var header_label: Label
 var swap_hint_label: Label
 var picker_panel: PanelContainer
@@ -26,8 +29,7 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
 	party = p_party
 
-	var main_vbox = VBoxContainer.new()
-	main_vbox.add_theme_constant_override("separation", 8)
+	var main_vbox := GoStyle.column(8)
 	add_child(main_vbox)
 
 	# Header showing which character
@@ -36,19 +38,19 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vbox.add_child(header_label)
 
-	var content = HBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
+	var content := GoStyle.row(10)
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_vbox.add_child(content)
 
-	var grid_vbox = VBoxContainer.new()
-	grid_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var grid_vbox := GoStyle.column(0)
+	grid_vbox.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	content.add_child(grid_vbox)
 
 	picker_panel = GoStyle.card()
 	picker_panel.visible = false
+	picker_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	picker_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var picker_vbox = VBoxContainer.new()
+	var picker_vbox := GoStyle.column()
 	picker_panel.add_child(picker_vbox)
 	picker_title = GoStyle.label("", GoTheme.ROLE_SUBTITLE)
 	picker_title.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -58,40 +60,31 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	picker_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	picker_scroll.resized.connect(_on_picker_resized)
 	picker_vbox.add_child(picker_scroll)
-	picker_list = VBoxContainer.new()
+	picker_list = GoStyle.column(2)
 	picker_scroll.add_child(picker_list)
 	content.add_child(picker_panel)
 
 	# Column headers
-	var col_header = HBoxContainer.new()
-	col_header.add_theme_constant_override("separation", 10)
-	var toggle_hdr = GoStyle.label("")
-	toggle_hdr.autowrap_mode = TextServer.AUTOWRAP_OFF
-	toggle_hdr.text = "On"
-	toggle_hdr.custom_minimum_size = Vector2(60, 0)
-	toggle_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col_header.add_child(toggle_hdr)
-	var cond_hdr = GoStyle.label("")
-	cond_hdr.autowrap_mode = TextServer.AUTOWRAP_OFF
-	cond_hdr.text = "Condition"
-	cond_hdr.custom_minimum_size = Vector2(300, 0)
-	col_header.add_child(cond_hdr)
-	var act_hdr = GoStyle.label("")
-	act_hdr.autowrap_mode = TextServer.AUTOWRAP_OFF
-	act_hdr.text = "Action"
-	act_hdr.custom_minimum_size = Vector2(240, 0)
-	col_header.add_child(act_hdr)
-	grid_vbox.add_child(col_header)
+	var header_panel := GoStyle.card(Color.TRANSPARENT, -1.0, -1.0, 0.0)
+	column_header = GoStyle.row(10)
+	for col_i in range(COLUMN_WIDTHS.size()):
+		var label := _column_label(["On", "Condition", "Action"][col_i], col_i)
+		if col_i == Column.TOGGLE:
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			SelectionChevron.attach(label)
+		column_header.add_child(label)
+	header_panel.add_child(column_header)
+	grid_vbox.add_child(header_panel)
 
 	# Grid
-	grid_container = VBoxContainer.new()
-	grid_container.add_theme_constant_override("separation", 2)
+	grid_container = GoStyle.column(2)
 	grid_vbox.add_child(grid_container)
 
-	swap_hint_label = GoStyle.label("Move row down: □ / S", GoTheme.ROLE_CAPTION)
+	swap_hint_label = GoStyle.label("Navigate: D-pad / arrows    Select: X / Enter    Move row down: □ / S    Character: L1/R1 / Q/E    Back: Circle / Backspace", GoTheme.ROLE_CAPTION)
 	swap_hint_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	swap_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	grid_vbox.add_child(swap_hint_label)
+	main_vbox.add_child(swap_hint_label)
 
 	visible = false
 
@@ -112,6 +105,14 @@ func _refresh_display() -> void:
 	header_label.text = "Tactics: " + party[character_index].stats.character_name
 	_build_grid()
 
+func _column_label(text: String, column: int) -> Label:
+	var label := GoStyle.one_line(GoStyle.label(text))
+	label.clip_text = true
+	label.custom_minimum_size.x = COLUMN_WIDTHS[column]
+	label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	label.tooltip_text = text
+	return label
+
 func _build_grid() -> void:
 	for child in grid_container.get_children():
 		grid_container.remove_child(child)
@@ -119,19 +120,15 @@ func _build_grid() -> void:
 
 	var tactics = party[character_index].tactics
 	for row_i in range(party[character_index].stats.tactic_slot_count()):
-		var row = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		var row := GoStyle.row(10)
 		row.name = "Row" + str(row_i)
 
-		var tactic = tactics[row_i] if row_i < tactics.size() else null
+		var tactic: Tactic = tactics[row_i] if row_i < tactics.size() else null
 
 		# Row background color
-		var bg = PanelContainer.new()
-		var style = StyleBoxFlat.new()
-		style.corner_radius_top_left = 3
-		style.corner_radius_top_right = 3
-		style.corner_radius_bottom_left = 3
-		style.corner_radius_bottom_right = 3
+		var bg := GoStyle.card(Color.TRANSPARENT, -1.0, -1.0, 0.0)
+		var style := GoStyle.box(GoTheme.BOX_CARD)
+		style.set_content_margin_all(0)
 
 		if tactic and tactic.enabled and tactic.condition != Tactic.Condition.NONE:
 			if Tactic.condition_is_enemy(tactic.condition):
@@ -145,43 +142,35 @@ func _build_grid() -> void:
 
 		bg.add_theme_stylebox_override("panel", style)
 
-		var inner = HBoxContainer.new()
-		inner.add_theme_constant_override("separation", 10)
+		var inner := GoStyle.row(10)
 
 		# Toggle
-		var toggle_label = GoStyle.label("")
-		toggle_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var toggle_label := _column_label("", Column.TOGGLE)
 		toggle_label.name = "Toggle"
-		toggle_label.custom_minimum_size = Vector2(60, 0)
-		toggle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if tactic and tactic.enabled:
-			toggle_label.text = "[X]"
-		else:
-			toggle_label.text = "[ ]"
+		var icon_size := GoUi.metric(GoTheme.ICON_SIZE)
+		toggle_label.custom_minimum_size.y = icon_size
+		var enabled := tactic != null and tactic.enabled
+		toggle_label.tooltip_text = "Enabled" if enabled else "Disabled"
 		SelectionChevron.attach(toggle_label)
+		var toggle_icon := GoUi.icons().node(GoIconSet.CHECK if enabled else GoIconSet.CLOSE, icon_size, GoUi.color(GoTheme.TEXT if enabled else GoTheme.MUTED))
+		toggle_icon.name = "ToggleIcon"
+		toggle_icon.set_anchors_preset(Control.PRESET_CENTER)
+		toggle_icon.offset_left = -icon_size / 2.0
+		toggle_icon.offset_right = icon_size / 2.0
+		toggle_icon.offset_top = -icon_size / 2.0
+		toggle_icon.offset_bottom = icon_size / 2.0
+		toggle_label.add_child(toggle_icon)
 		inner.add_child(toggle_label)
 
 		# Condition
-		var cond_label = GoStyle.label("")
-		cond_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var cond_label := _column_label(Tactic.condition_name(tactic.condition) if tactic else "-", Column.CONDITION)
 		cond_label.name = "Condition"
-		cond_label.custom_minimum_size = Vector2(300, 0)
-		if tactic:
-			cond_label.text = Tactic.condition_name(tactic.condition)
-		else:
-			cond_label.text = "-"
 		SelectionChevron.attach(cond_label)
 		inner.add_child(cond_label)
 
 		# Action
-		var act_label = GoStyle.label("")
-		act_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var act_label := _column_label(_action_text(tactic, party[character_index].stats) if tactic else "-", Column.ACTION)
 		act_label.name = "Action"
-		act_label.custom_minimum_size = Vector2(240, 0)
-		if tactic:
-			act_label.text = _action_text(tactic, party[character_index].stats)
-		else:
-			act_label.text = "-"
 		SelectionChevron.attach(act_label)
 		inner.add_child(act_label)
 
@@ -371,5 +360,7 @@ func _action_text(tactic: Tactic, stats: CharacterStats) -> String:
 func _choice_text(act: Tactic.Action, spell: StringName, stats: CharacterStats) -> String:
 	var text := Tactic.choice_name(act, spell)
 	if act == Tactic.Action.SPELL and not (not SpellBook.definition(spell).is_empty() and SpellBook.is_learned(stats, spell)):
+		text += " (unavailable)"
+	elif act == Tactic.Action.TECHNIQUE and not (not TechniqueBook.definition(spell).is_empty() and TechniqueBook.is_learned(stats, spell)):
 		text += " (unavailable)"
 	return text

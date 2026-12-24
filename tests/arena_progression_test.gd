@@ -9,6 +9,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var game = GameScript.new()
+	for entry in [[1, 15], [2, 23], [10, 51], [100, 99], [1000, 149]]:
+		_check(game._arena_clear_exp(entry[0]) == entry[1], "Arena clear EXP must follow the logarithmic curve at stage %d" % entry[0])
 	var first_stage_enemy := game._create_enemy(0)
 	_check(first_stage_enemy.stats.max_hp == 40, "Stage 1 enemy HP should keep its existing value")
 	_check(first_stage_enemy.stats.strength == 7, "Stage 1 enemy strength should keep its existing value")

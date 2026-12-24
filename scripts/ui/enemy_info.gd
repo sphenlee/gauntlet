@@ -29,7 +29,7 @@ func setup() -> void:
 	vbox.add_child(stats_label)
 
 	status_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_COMPACT))
-	status_label.tooltip_text = "BL: Darkness (blind); SL: Sleep"
+	status_label.tooltip_text = "BL: Darkness (blind); SL: Sleep; WK: Weakened; PN: Pinned"
 	vbox.add_child(status_label)
 
 	affinities_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_COMPACT))
@@ -51,6 +51,10 @@ func show_enemy(enemy: Enemy) -> void:
 		statuses.append("[BL]")
 	if enemy.sleep_remaining > 0.0:
 		statuses.append("[SL]")
+	if enemy.weakened_remaining > 0.0:
+		statuses.append("[WK]")
+	if enemy.pinned_remaining > 0.0:
+		statuses.append("[PN]")
 	status_label.text = " ".join(statuses)
 	var affinities := enemy.affinities
 	var elements := affinities.keys()

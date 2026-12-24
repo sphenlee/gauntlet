@@ -29,6 +29,7 @@ enum Condition {
 	ENEMY_SLEEPING,
 	ENEMY_BLINDED,
 	ENEMY_NOT_SLEEPING,
+	ENEMY_HIGHEST_DEF,
 }
 
 enum Action {
@@ -39,6 +40,7 @@ enum Action {
 	ITEM_REVIVE,
 	SPELL_FIRE, # Retired: assigning it migrates to SPELL with spell_id "pyre".
 	SPELL,
+	TECHNIQUE,
 }
 
 const LEGACY_FIRE_SPELL_ID := &"pyre"
@@ -76,6 +78,8 @@ func is_spell() -> bool:
 # True when the action can ever run for this character: non-spells always,
 # spells only if the catalog defines them and the character has learned them.
 func is_available(stats: CharacterStats) -> bool:
+	if action == Action.TECHNIQUE:
+		return not TechniqueBook.definition(spell_id).is_empty() and TechniqueBook.is_learned(stats, spell_id)
 	if action != Action.SPELL:
 		return true
 	return not SpellBook.definition(spell_id).is_empty() and SpellBook.is_learned(stats, spell_id)
@@ -84,6 +88,9 @@ func display_name() -> String:
 	return Tactic.choice_name(action, spell_id)
 
 static func choice_name(act: Action, spell: StringName = &"") -> String:
+	if act == Action.TECHNIQUE:
+		var technique := TechniqueBook.definition(spell)
+		return "Technique: %s" % (technique["name"] if not technique.is_empty() else String(spell).capitalize())
 	if act != Action.SPELL:
 		return action_name(act)
 	var def := SpellBook.definition(spell)
@@ -99,6 +106,9 @@ static func action_choices(stats: CharacterStats) -> Array[Dictionary]:
 	for spell in SpellBook.SPELLS:
 		if SpellBook.is_learned(stats, spell["id"]):
 			choices.append({"action": Action.SPELL, "spell_id": spell["id"]})
+	for technique in TechniqueBook.TECHNIQUES:
+		if TechniqueBook.is_learned(stats, technique["id"]):
+			choices.append({"action": Action.TECHNIQUE, "spell_id": technique["id"]})
 	return choices
 
 static func condition_name(cond: Condition) -> String:
@@ -115,6 +125,7 @@ static func condition_name(cond: Condition) -> String:
 		Condition.ENEMY_CLUSTERED: return "Enemy - Group of 2+"
 		Condition.ENEMY_HIGHEST_HP: return "Enemy - Highest HP"
 		Condition.ENEMY_LOWEST_HP: return "Enemy - Lowest HP"
+		Condition.ENEMY_HIGHEST_DEF: return "Enemy - Highest DEF"
 		Condition.ENEMY_SLEEPING: return "Enemy - Sleeping"
 		Condition.ENEMY_BLINDED: return "Enemy - Blinded"
 		Condition.ENEMY_NOT_SLEEPING: return "Enemy - Not Sleeping"
@@ -133,10 +144,11 @@ static func action_name(act: Action) -> String:
 		Action.ITEM_REVIVE: return "Item: Revive"
 		Action.SPELL_FIRE: return "Magic: Pyre"
 		Action.SPELL: return "Magic"
+		Action.TECHNIQUE: return "Technique"
 	return "?"
 
 static func condition_is_enemy(cond: Condition) -> bool:
-	return cond in [Condition.ENEMY_ANY, Condition.ENEMY_CLOSEST, Condition.ENEMY_LEADER_TARGET, Condition.ENEMY_HP_LT_50, Condition.ENEMY_CLUSTERED, Condition.ENEMY_HIGHEST_HP, Condition.ENEMY_LOWEST_HP, Condition.ENEMY_SLEEPING, Condition.ENEMY_BLINDED, Condition.ENEMY_NOT_SLEEPING] or WEAKNESS_ELEMENTS.has(cond) or VULNERABLE_ELEMENTS.has(cond)
+	return cond in [Condition.ENEMY_ANY, Condition.ENEMY_CLOSEST, Condition.ENEMY_LEADER_TARGET, Condition.ENEMY_HP_LT_50, Condition.ENEMY_CLUSTERED, Condition.ENEMY_HIGHEST_HP, Condition.ENEMY_LOWEST_HP, Condition.ENEMY_HIGHEST_DEF, Condition.ENEMY_SLEEPING, Condition.ENEMY_BLINDED, Condition.ENEMY_NOT_SLEEPING] or WEAKNESS_ELEMENTS.has(cond) or VULNERABLE_ELEMENTS.has(cond)
 
 static func condition_is_ally(cond: Condition) -> bool:
 	return cond in [Condition.ALLY_KO, Condition.ALLY_HP_LT_75, Condition.ALLY_HP_LT_50, Condition.ALLY_ANY]
@@ -161,6 +173,7 @@ static func all_conditions() -> Array[Condition]:
 		Condition.ENEMY_CLUSTERED,
 		Condition.ENEMY_HIGHEST_HP,
 		Condition.ENEMY_LOWEST_HP,
+		Condition.ENEMY_HIGHEST_DEF,
 		Condition.ENEMY_SLEEPING,
 		Condition.ENEMY_BLINDED,
 		Condition.ENEMY_NOT_SLEEPING,

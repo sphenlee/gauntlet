@@ -158,10 +158,10 @@ func _test_level_progression() -> void:
 	stats.current_mp = 1
 	var experience := int(50.0 * pow(1.0, 1.5)) + int(50.0 * pow(2.0, 1.5)) + int(50.0 * pow(3.0, 1.5)) + 17
 	_check(stats.gain_exp(experience), "Large EXP award should report a level-up")
-	_check(stats.level == 4 and stats.experience == 17 and stats.skill_points == 20, "Every gained level should award SP and preserve remaining EXP")
+	_check(stats.level == 4 and stats.experience == 17 and stats.skill_points == 11, "Every gained level should award 2 SP and preserve remaining EXP")
 	_check(stats.max_hp == 130 and stats.current_hp == 130 and stats.max_mp == 59 and stats.current_mp == 1, "Every gained level should apply growth and restore HP without refilling MP")
 	_check(stats.strength == 16 and stats.magic == 16 and stats.defense == 11 and stats.agility == 11 and stats.luck == 8, "Each gained level should apply stat growth")
-	_check(not stats.gain_exp(1) and stats.skill_points == 20, "EXP below the next threshold must not award SP")
+	_check(not stats.gain_exp(1) and stats.skill_points == 11, "EXP below the next threshold must not award SP")
 
 func _test_job_selection() -> void:
 	var stats := CharacterStats.new()

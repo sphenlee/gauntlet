@@ -1,7 +1,7 @@
 class_name SkillGrid
 extends RefCounted
 
-enum Effect { MAX_HP, MAX_MP, STRENGTH, DEFENSE, AGILITY, LUCK, TACTIC_SLOT, ITEM_CAPACITY, INFUSION_SLOT, WEAPON_POWER, MAGIC_STRENGTH, SPELL }
+enum Effect { MAX_HP, MAX_MP, STRENGTH, DEFENSE, AGILITY, LUCK, TACTIC_SLOT, ITEM_CAPACITY, INFUSION_SLOT, WEAPON_POWER, MAGIC_STRENGTH, SPELL, TECHNIQUE }
 
 const PORTRAIT_POSITION := Vector2i.ZERO
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
@@ -125,7 +125,10 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 		_append_nodes(content, "agl", Effect.AGILITY, 2, 2)
 		_append_nodes(content, "mp", Effect.MAX_MP, 5, 1)
 		_append_nodes(content, "lck", Effect.LUCK, 2, 1)
-		_append_nodes(content, "weapon", Effect.WEAPON_POWER, 2, 15)
+		_append_nodes(content, "weapon", Effect.WEAPON_POWER, 2, 13)
+		for technique in TechniqueBook.TECHNIQUES:
+			if technique["job"] == job_id:
+				content.append({"key": "technique_%s" % technique["id"], "effect": Effect.TECHNIQUE, "technique_id": technique["id"], "amount": 1, "cost": 3})
 	if OUTER_EDGE_SPELLS.has(job_id):
 		_move_outer_edge_spells(content, job_id, positions)
 	_append_nodes(content, "slot", Effect.INFUSION_SLOT, 1, 3, 3)

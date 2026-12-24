@@ -65,6 +65,7 @@ class GridCanvas extends Control:
 			SkillGrid.Effect.WEAPON_POWER: return "POW +%d%%" % node["amount"]
 			SkillGrid.Effect.MAGIC_STRENGTH: return "MAG +%d%%" % node["amount"]
 			SkillGrid.Effect.SPELL: return String(node["spell_id"]).to_upper()
+			SkillGrid.Effect.TECHNIQUE: return String(node["technique_id"]).get_slice("_", 0).to_upper()
 			SkillGrid.Effect.ITEM_CAPACITY:
 				match node["item_id"]:
 					&"potion": return "POTION +1"
@@ -287,6 +288,14 @@ func _refresh() -> void:
 			effect_text = "Increases MAG by %d%% for all damage spells." % node["amount"]
 		SkillGrid.Effect.SPELL:
 			effect_text = _spell_description(node["spell_id"])
+		SkillGrid.Effect.TECHNIQUE:
+			var technique := TechniqueBook.definition(node["technique_id"])
+			if technique.is_empty():
+				push_error("Missing technique definition: %s" % node["technique_id"])
+				effect_text = "Technique definition unavailable."
+			else:
+				name = technique["name"]
+				effect_text = "%s\nMP: %d\nCharge: %.1fs" % [technique["description"], technique["mp_cost"], technique["charge_time"]]
 		_:
 			effect_text = "Increases this character's stat."
 	details.text = "%s\n\n%s\n\nCost: %d SP\n%s" % [name, effect_text, node.get("cost", 0), status_text]

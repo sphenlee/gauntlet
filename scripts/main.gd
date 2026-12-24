@@ -92,11 +92,9 @@ var pending_item_id: String = ""
 var party_colors = [Color(0.2, 0.5, 1.0), Color(1.0, 0.3, 0.3), Color(0.3, 1.0, 0.3)]
 var party_names = ["Hero", "Warrior", "Mage"]
 
-# Formation offsets for followers
-var formation_offsets = [
-	Vector3.ZERO,
-	Vector3(-1.5, 0, 1.5),
-	Vector3(1.5, 0, 1.5),
+const FORMATION_OFFSETS := [
+	Vector3(-1.5, 0, -1.5),
+	Vector3(1.5, 0, -1.5),
 ]
 
 func _ready() -> void:
@@ -127,7 +125,6 @@ func _build_party() -> void:
 		var character = _create_player_character(party_names[i], party_colors[i])
 		character.process_mode = Node.PROCESS_MODE_PAUSABLE
 		character.position = Vector3(i * 2.0 - 2.0, 0.5, 5.0)
-		character.formation_offset = formation_offsets[i]
 		character.died.connect(_on_character_died)
 		character.charge_started.connect(_on_character_charge_started)
 		character.damage_taken.connect(_on_character_damage_taken)
@@ -275,6 +272,7 @@ func _build_ui() -> void:
 	command_menu.action_selected.connect(_on_action_selected)
 	command_menu.item_selected.connect(_on_item_selected)
 	command_menu.magic_selected.connect(_on_magic_selected)
+	command_menu.technique_selected.connect(_on_technique_selected)
 	command_menu.school_selected.connect(_on_magic_school_selected)
 	command_menu.menu_cancelled.connect(_on_menu_cancelled)
 	canvas.add_child(command_menu)
@@ -829,6 +827,17 @@ func _handle_target_select_input(event: InputEvent) -> void:
 				return
 			actor.start_charge(pending_item_id, target, spell["charge_time"])
 			pending_item_id = ""
+		elif pending_item_id.begins_with("technique:"):
+			var technique := TechniqueBook.definition(StringName(pending_item_id.trim_prefix("technique:")))
+			if technique.is_empty() or not TechniqueBook.is_learned(actor.stats, technique["id"]) or actor.stats.current_mp < technique["mp_cost"] or not TechniqueBook.valid_target(target):
+				spell_notice.text = "Technique or target is unavailable."
+				return
+			if actor.global_position.distance_to(target.global_position) > actor.stats.weapon_range:
+				spell_notice.text = "Target is out of weapon range."
+				return
+			spell_notice.text = ""
+			actor.start_charge(pending_item_id, target, technique["charge_time"])
+			pending_item_id = ""
 		else:
 			# Normal attack
 			actor.start_charge("attack", target, PlayerCharacter.ATTACK_CHARGE_DURATION)
@@ -940,12 +949,15 @@ func _handle_follower_formation(delta: float) -> void:
 	var leader = party[party_leader_index]
 	if not is_instance_valid(leader):
 		return
+	var slot := 0
 	for i in range(party.size()):
 		if i == party_leader_index:
 			continue
 		var follower = party[i]
 		if is_instance_valid(follower):
-			follower.follow_target(leader.global_position, delta)
+			var offset: Vector3 = FORMATION_OFFSETS[slot].rotated(Vector3.UP, leader.global_rotation.y)
+			follower.follow_target(leader.global_position + offset, delta)
+		slot += 1
 
 func _handle_tactics(delta: float) -> void:
 	# Evaluate tactics for all party members (including leader when idle)
@@ -1037,6 +1049,10 @@ func _open_actor_menu() -> void:
 	var actions: Array[String] = ["Attack", "Item"]
 	if not SpellBook.available_schools(party[command_actor_index].stats).is_empty():
 		actions.insert(1, "Magic")
+	for technique in TechniqueBook.TECHNIQUES:
+		if TechniqueBook.is_learned(party[command_actor_index].stats, technique["id"]):
+			actions.insert(1, "Techniques")
+			break
 	command_menu.actions = actions
 	command_menu.open_menu()
 
@@ -1073,6 +1089,16 @@ func _on_action_selected(action: String) -> void:
 		for school in SpellBook.available_schools(actor.stats):
 			schools.append({"id": String(school), "name": SkillGrid.job_definition(school)["name"], "kind": "school"})
 		command_menu.open_submenu(schools)
+	elif action == "techniques":
+		var actor := party[command_actor_index]
+		var techniques: Array[Dictionary] = []
+		for technique in TechniqueBook.TECHNIQUES:
+			if TechniqueBook.is_learned(actor.stats, technique["id"]):
+				techniques.append({
+					"id": String(technique["id"]), "name": technique["name"], "kind": "technique",
+					"mp_cost": technique["mp_cost"], "disabled": actor.stats.current_mp < technique["mp_cost"],
+				})
+		command_menu.open_submenu(techniques)
 
 func _on_magic_school_selected(school_id: String) -> void:
 	var actor := party[command_actor_index]
@@ -1080,12 +1106,12 @@ func _on_magic_school_selected(school_id: String) -> void:
 	for spell in SpellBook.SPELLS:
 		if spell["school"] != StringName(school_id):
 			continue
-		var learned := SpellBook.is_learned(actor.stats, spell["id"])
+		if not SpellBook.is_learned(actor.stats, spell["id"]):
+			continue
 		var affordable: bool = actor.stats.current_mp >= spell["mp_cost"]
-		var suffix := " (unlearned)" if not learned else (" (not enough MP)" if not affordable else "")
 		spells.append({
-			"id": String(spell["id"]), "name": spell["name"] + suffix,
-			"mp_cost": spell["mp_cost"], "disabled": not learned or not affordable,
+			"id": String(spell["id"]), "name": spell["name"],
+			"mp_cost": spell["mp_cost"], "disabled": not affordable,
 		})
 	command_menu.open_submenu(spells)
 
@@ -1118,6 +1144,22 @@ func _on_magic_selected(spell_id: String) -> void:
 		pending_item_id = ""
 		command_menu.close_menu()
 		_set_game_state(GameState.NORMAL)
+
+func _on_technique_selected(technique_id: String) -> void:
+	var actor := party[command_actor_index]
+	var technique := TechniqueBook.definition(StringName(technique_id))
+	if technique.is_empty() or not TechniqueBook.is_learned(actor.stats, technique["id"]) or actor.stats.current_mp < technique["mp_cost"]:
+		return
+	var alive_enemies := _get_alive_enemies()
+	if alive_enemies.is_empty():
+		command_menu.close_menu()
+		_set_game_state(GameState.NORMAL)
+		return
+	pending_item_id = "technique:" + technique_id
+	command_menu.lock_selection()
+	_set_game_state(GameState.TARGET_SELECT)
+	selected_enemy_index = 0
+	_show_enemy_info(alive_enemies[0])
 
 func _on_menu_cancelled() -> void:
 	_set_game_state(GameState.NORMAL)
@@ -1222,7 +1264,14 @@ func _open_portal_and_save(stage: int) -> void:
 	if stage != current_stage or arena.portal_active or not _get_alive_enemies().is_empty():
 		return
 	arena.activate_portal()
+	var clear_exp := _arena_clear_exp(stage)
+	for member in party:
+		if is_instance_valid(member) and member.state != PlayerCharacter.State.DEAD:
+			member.gain_exp(clear_exp)
 	_save_checkpoint()
+
+static func _arena_clear_exp(stage: int) -> int:
+	return floori(15.0 * log(float(stage) + 1.0) / log(2.0))
 
 func _on_character_died(character: PlayerCharacter) -> void:
 	# Check if all party members are dead
@@ -1247,21 +1296,17 @@ func _on_portal_entered() -> void:
 	_advance_stage()
 
 func _advance_stage() -> void:
-	# Fully heal the party between arenas and award clear EXP to survivors.
-	var clear_exp = 15 * current_stage
+	# Fully heal the party between arenas.
 	for i in range(party.size()):
 		var member := party[i]
 		if not is_instance_valid(member):
 			continue
-		var was_alive := member.state != PlayerCharacter.State.DEAD
 		var healed_amount := member.stats.max_hp - member.stats.current_hp
 		member.stats.current_hp = member.stats.max_hp
 		_reset_member_for_arena(member, i)
 		if healed_amount > 0:
 			member.hp_changed.emit(member)
 			member.healed.emit(member, healed_amount)
-		if was_alive:
-			member.gain_exp(clear_exp)
 		member.stats.current_mp = member.stats.max_mp
 
 	# Replenish items

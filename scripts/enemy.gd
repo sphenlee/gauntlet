@@ -42,6 +42,8 @@ var think_timer: float = 0.0
 var think_delay: float = 1.0
 var darkness_remaining: float = 0.0
 var sleep_remaining: float = 0.0
+var weakened_remaining: float = 0.0
+var pinned_remaining: float = 0.0
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var party_members: Array = []
@@ -72,6 +74,9 @@ func _physics_process(delta: float) -> void:
 	darkness_remaining = maxf(0.0, darkness_remaining - delta)
 	var asleep := sleep_remaining > 0.0
 	sleep_remaining = maxf(0.0, sleep_remaining - delta)
+	weakened_remaining = maxf(0.0, weakened_remaining - delta)
+	var slowed_delta := minf(delta, pinned_remaining)
+	pinned_remaining = maxf(0.0, pinned_remaining - delta)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
@@ -85,7 +90,7 @@ func _physics_process(delta: float) -> void:
 		State.IDLE:
 			_handle_idle(delta)
 		State.CHARGING:
-			_handle_charging(delta)
+			_handle_charging(delta, delta - slowed_delta * 0.5)
 		State.ACTING:
 			_handle_acting(delta)
 
@@ -119,8 +124,8 @@ func _handle_idle(delta: float) -> void:
 		_pick_target_and_attack()
 		think_timer = randf_range(think_delay * 0.5, think_delay * 1.5)
 
-func _handle_charging(delta: float) -> void:
-	charge_time += delta
+func _handle_charging(delta: float, charge_delta: float = -1.0) -> void:
+	charge_time += delta if charge_delta < 0.0 else charge_delta
 
 	# Move toward target
 	if charge_target and is_instance_valid(charge_target):
@@ -201,7 +206,9 @@ func _execute_attack() -> void:
 	charge_time = 0.0
 
 func _calculate_damage() -> int:
-	var base = stats.get_attack_power()
+	var base := float(stats.get_attack_power())
+	if weakened_remaining > 0.0:
+		base *= 0.75
 	var variance = randf_range(0.85, 1.15)
 	return maxi(1, int(base * variance))
 
@@ -217,10 +224,10 @@ func set_affinities(value: Dictionary[StringName, int]) -> bool:
 	_affinities = value.duplicate()
 	return true
 
-func take_hit(damage: int, elements: Array[StringName] = [], critical: bool = false) -> int:
+func take_hit(damage: int, elements: Array[StringName] = [], critical: bool = false, defense_factor: float = 1.0) -> int:
 	if state != State.DEAD and stats.is_alive():
 		sleep_remaining = 0.0
-	return _apply_combat_damage(float(damage), 1.0, elements, critical)
+	return _apply_combat_damage(float(damage), defense_factor, elements, critical)
 
 func take_spell_hit(power: float, elements: Array[StringName] = [], critical: bool = false) -> int:
 	return _apply_combat_damage(power, 0.5, elements, critical)
@@ -262,6 +269,8 @@ func _die() -> void:
 	state = State.DEAD
 	darkness_remaining = 0.0
 	sleep_remaining = 0.0
+	weakened_remaining = 0.0
+	pinned_remaining = 0.0
 	if hp_bar:
 		hp_bar.visible = false
 	died.emit(self)

@@ -66,7 +66,8 @@ Player Characters
 
 The player controls a party of 3 characters with different appearances. One character is
 the party leader (but may be switched during play) and is directly controlled by the player.
-The other characters follow in formation behind the party leader.
+When idle, the other characters follow behind and to either side of the current leader,
+forming a V relative to the leader's facing direction.
 Hero, Warrior, and Mage use the KayKit knight, barbarian, and mage models, respectively,
 with movement, action, and death animations. Enemy appearances remain placeholders.
 Camera is third person, hovering above the party leader to see an area of the battle arena.
@@ -122,6 +123,7 @@ The game should use a gamepad for input (with keyboard for backup).
 | Open main menu | Triangle | M |
 | Actions: switch character | L1 / R1 | Q / E |
 | Tactics: switch character | L1 / R1 | Q / E |
+| Tactics: move row down | Square | S |
 | Quit game | — | Escape |
 
 The camera follows the party leader with smooth exponential interpolation and a raised pivot
@@ -203,8 +205,9 @@ Experience & Levelling
 Characters earn EXP in two ways:
 * **Killing blow** — the character who lands the killing blow on an enemy earns
   EXP equal to 10 x the enemy's stage
-* **Arena clear bonus** — when the party advances through the portal, all alive
-  party members earn EXP equal to 15 x the current stage
+* **Arena clear bonus** — when the last enemy is defeated, each living party
+  member earns `floor(15 × log₂(stage + 1))` EXP before the checkpoint is saved.
+  Stages 1, 10 and 100 award 15, 51 and 99 EXP respectively.
 
 EXP needed to level up: 50 x level^1.5 (e.g. level 1→2 needs 50, level 2→3 needs 141,
 level 3→4 needs 260, etc.)
@@ -230,7 +233,7 @@ A "LEVEL UP!" floating number appears above the character in yellow when they le
 The character info panel shows each character's level next to their name and an EXP bar
 showing progress toward the next level.
 
-Every level gained, the character gets 5 skill points (SP) to spend.
+Every level gained, the character gets 2 skill points (SP) to spend.
 
 Combat Actions
 --------------
@@ -372,6 +375,7 @@ Conditions are as follows:
     or neutral to the chosen element, but not immune or absorbing.
 * Enemy - Highest HP / Lowest HP: targets a living enemy with the highest / lowest
     current HP amount. If that target cannot receive the action, the next tactic is tried.
+* Enemy - Highest DEF: targets the living enemy with the highest defense.
 * Enemy - Sleeping / Blinded: targets a living enemy affected by Sleep / Darkness.
 * Enemy - Not Sleeping: targets a living enemy not affected by Sleep.
 
@@ -391,12 +395,15 @@ Actions are as follows:
 * Attack - use the attack action
 * Item: <item> - one action per item in the game, uses the specific item
 * Magic: <spell> - one action per spell in the game
+* Technique: <technique> - one action per learned physical technique
 
 Some actions also include an implicit condition which is AND-ed with the
 chosen condition. For example, items like potions will not be used
 if the target already has 100% HP; item like revive (not implemented yet) will not
 get used if the character is not KO'ed (0 HP). Items will only be selected for
 use if the pary has enough in inventory.
+Technique tactics also check their target's status or nearby enemies where
+appropriate; see [playtesting defaults](docs/playtesting-defaults.md#techniques).
 
 Skills
 ------

@@ -108,7 +108,7 @@ func gain_exp(amount: int) -> bool:
 
 func level_up() -> void:
 	level += 1
-	skill_points += 5
+	skill_points += 2
 	max_hp += growth_hp
 	max_mp += growth_mp
 	strength += growth_str
@@ -171,7 +171,7 @@ func learn_skill(id: StringName) -> SkillResult:
 		SkillGrid.Effect.DEFENSE: defense += amount
 		SkillGrid.Effect.AGILITY: agility += amount
 		SkillGrid.Effect.LUCK: luck += amount
-		SkillGrid.Effect.TACTIC_SLOT, SkillGrid.Effect.ITEM_CAPACITY, SkillGrid.Effect.INFUSION_SLOT, SkillGrid.Effect.WEAPON_POWER, SkillGrid.Effect.MAGIC_STRENGTH, SkillGrid.Effect.SPELL: pass
+		SkillGrid.Effect.TACTIC_SLOT, SkillGrid.Effect.ITEM_CAPACITY, SkillGrid.Effect.INFUSION_SLOT, SkillGrid.Effect.WEAPON_POWER, SkillGrid.Effect.MAGIC_STRENGTH, SkillGrid.Effect.SPELL, SkillGrid.Effect.TECHNIQUE: pass
 		_:
 			push_error("Unsupported skill effect for node: %s" % id)
 			return SkillResult.INVALID_EFFECT

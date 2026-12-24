@@ -34,7 +34,7 @@ attack, and the second job is secondary.
 * Red Mage
 
 The magic jobs have cells for each level of each spell, magic strength bonuses, MP increases, etc..
-The weapon jobs has cells for improving weapon usage, strength bonuses, HP increases etc...
+The weapon jobs have cells for physical techniques, weapon usage, strength bonuses, HP increases etc...
 Each job also has a few cells for adding infusion slots to their weapon. (See [infusions](./infusions.md))
 
 The green mage uses a rod, the blue mage uses an orb, and the red mage uses a staff.
@@ -48,7 +48,7 @@ Each cell has an SP (skill point) cost from 1 to 5 SP, depending on the kind
 of node. Only cells adjacent to a learned skill are available to
 learn. The player moves a cursor around the grid and can select skills if they have enough SP.
 After learning a skill, the SP is deducted, and the adjacent cells are made available.
-Characters start with 5 SP at level 1 and gain 5 SP for each level gained.
+Characters start with 5 SP at level 1 and gain 2 SP for each level gained.
 
 Open Skills from the main menu. Use the D-pad or arrow keys to navigate the grid, X/Enter
 to learn a skill, and L1/R1 or Q/E to switch characters. At level 5, confirm
@@ -56,6 +56,7 @@ on the portrait and use left/right to choose a permanent primary job. At level
 20, confirm on the portrait again to choose a different secondary job.
 Circle/Backspace returns to the main menu. The screen shows each node's cost, effect
 and availability; spell nodes also show their tier, targets, effect and MP cost.
+Technique nodes show their effect, MP cost and charge time.
 Selecting a job reveals its half of the outer grid.
 
 Infusion slot nodes from either job can increase the primary weapon's slots, but
@@ -95,17 +96,17 @@ The next 3 layers (72 cells total, 36 cells for each semicircular half) are for 
 === One handed sword
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
-* (rest to be decided and inserted here)
+* Disrupting Strike and Weakening Strike
 
 === Two-handed sword
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
-* (rest to be decided and inserted here)
+* Heavy Blow and Sweeping Strike
 
 === Archer
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
-* (rest to be decided and inserted here)
+* Pinning Shot and Piercing Shot
 
 === Green Mage
 * the Green Magic spells (see [magic](./magic.md))
