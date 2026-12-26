@@ -5,7 +5,7 @@ signal editor_closed
 signal skill_learned(character: PlayerCharacter)
 
 class GridCanvas extends Control:
-	const CELL_RADIUS := 32.0
+	const CELL_RADIUS := 30.0
 	var stats: CharacterStats
 	var selected := Vector2i.ZERO
 	var portrait_color := Color(0.5, 0.6, 0.8)
@@ -57,6 +57,7 @@ class GridCanvas extends Control:
 			SkillGrid.Effect.MAX_HP: return "HP +%d" % node["amount"]
 			SkillGrid.Effect.MAX_MP: return "MP +%d" % node["amount"]
 			SkillGrid.Effect.STRENGTH: return "STR +%d" % node["amount"]
+			SkillGrid.Effect.MAGIC: return "MAG +%d" % node["amount"]
 			SkillGrid.Effect.DEFENSE: return "DEF +%d" % node["amount"]
 			SkillGrid.Effect.AGILITY: return "AGL +%d" % node["amount"]
 			SkillGrid.Effect.LUCK: return "LCK +%d" % node["amount"]
@@ -66,6 +67,7 @@ class GridCanvas extends Control:
 			SkillGrid.Effect.MAGIC_STRENGTH: return "MAG +%d%%" % node["amount"]
 			SkillGrid.Effect.SPELL: return String(node["spell_id"]).to_upper()
 			SkillGrid.Effect.TECHNIQUE: return String(node["technique_id"]).get_slice("_", 0).to_upper()
+			SkillGrid.Effect.TECHNIQUE_PLACEHOLDER: return "TECHNIQUE"
 			SkillGrid.Effect.ITEM_CAPACITY:
 				match node["item_id"]:
 					&"potion": return "POTION +1"
@@ -77,6 +79,8 @@ var party: Array[PlayerCharacter] = []
 var character_index := 0
 var cursor_position := Vector2i.ZERO
 var header: Label
+var subheading: Label
+var character_preview: MenuCharacterPreview
 var details: Label
 var canvas: GridCanvas
 var job_picker_slot := 0
@@ -86,20 +90,28 @@ var job_choices: Array[Dictionary] = []
 func setup(p_party: Array[PlayerCharacter]) -> void:
 	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
 	party = p_party
+	var frame := HBoxContainer.new()
+	add_child(frame)
+	character_preview = MenuCharacterPreview.new()
+	frame.add_child(character_preview)
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 8)
-	add_child(layout)
+	layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_theme_constant_override("separation", 6)
+	frame.add_child(layout)
 
 	header = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_TITLE))
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(header)
+	subheading = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_SUBTITLE))
+	subheading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(subheading)
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(body)
 
 	canvas = GridCanvas.new()
-	canvas.custom_minimum_size = Vector2(720, 550)
+	canvas.custom_minimum_size = Vector2(640, 520)
 	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(canvas)
@@ -121,6 +133,7 @@ func open_editor(initial_character: int) -> void:
 	cursor_position = Vector2i.ZERO
 	job_picker_slot = 0
 	visible = true
+	character_preview.show_character(party[character_index], true)
 	_refresh()
 
 func close_editor() -> void:
@@ -236,7 +249,9 @@ func _refresh() -> void:
 	var stats := character.stats
 	var primary_name: String = "None" if stats.primary_job == &"" else SkillGrid.job_definition(stats.primary_job)["name"]
 	var secondary_name: String = "None" if stats.secondary_job == &"" else SkillGrid.job_definition(stats.secondary_job)["name"]
-	header.text = "Skills: %s  |  Lv %d  |  SP %d  |  Jobs: %s / %s" % [stats.character_name, stats.level, stats.skill_points, primary_name, secondary_name]
+	header.text = "Skills: %s" % stats.character_name
+	subheading.text = "SP %d  |  Jobs: %s / %s" % [stats.skill_points, primary_name, secondary_name]
+	character_preview.show_character(character)
 	canvas.stats = stats
 	canvas.selected = cursor_position
 	canvas.portrait_color = character.portrait_color
@@ -251,16 +266,12 @@ func _refresh() -> void:
 		]
 		return
 	if node.is_empty():
-		var job_prompt := ""
+		var job_prompt := "Both job slots are selected."
 		if stats.primary_job == &"":
-			job_prompt = "\n\nConfirm here to choose your primary job at level 5."
+			job_prompt = "Choose your primary job at level 5. Confirm here to select it."
 		elif stats.secondary_job == &"":
-			job_prompt = "\n\nConfirm here to choose a different secondary job at level 20."
-		details.text = "%s\n\nHP %d/%d   MP %d/%d\nSTR %d   MAG %.2f\nDEF %d   AGL %d   LCK %d\nWeapon: %s\nPOW %d  Range %.1f\nInfusion slots: %d\n\nThe portrait starts active. Learn adjacent skills to expand the grid.%s" % [
-			stats.character_name, stats.current_hp, stats.max_hp, stats.current_mp, stats.max_mp,
-			stats.strength, stats.get_magic_power(), stats.defense, stats.agility, stats.luck, stats.weapon_name,
-			stats.get_weapon_power(), stats.weapon_range, stats.infusion_slot_count(), job_prompt,
-		]
+			job_prompt = "Choose a different secondary job at level 20. Confirm here to select it."
+		details.text = "Job selection\n\nPrimary: %s\nSecondary: %s\n\n%s\n\nJob choices are permanent." % [primary_name, secondary_name, job_prompt]
 		return
 	var status := stats.skill_status(node["id"])
 	var status_text := ""
@@ -270,6 +281,7 @@ func _refresh() -> void:
 		CharacterStats.SkillResult.NOT_ADJACENT: status_text = "Locked: learn an adjacent skill first"
 		CharacterStats.SkillResult.INSUFFICIENT_SP: status_text = "Not enough SP"
 		CharacterStats.SkillResult.INFUSION_SLOTS_FULL: status_text = "Unavailable: weapon already has 5 slots"
+		CharacterStats.SkillResult.NOT_IMPLEMENTED: status_text = "Unavailable: technique not yet implemented"
 		_: status_text = "Unavailable"
 	var name := canvas._short_label(node)
 	var effect_text := ""
@@ -296,6 +308,9 @@ func _refresh() -> void:
 			else:
 				name = technique["name"]
 				effect_text = "%s\nMP: %d\nCharge: %.1fs" % [technique["description"], technique["mp_cost"], technique["charge_time"]]
+		SkillGrid.Effect.TECHNIQUE_PLACEHOLDER:
+			name = "Future technique"
+			effect_text = "A technique will be added here later."
 		_:
 			effect_text = "Increases this character's stat."
 	details.text = "%s\n\n%s\n\nCost: %d SP\n%s" % [name, effect_text, node.get("cost", 0), status_text]

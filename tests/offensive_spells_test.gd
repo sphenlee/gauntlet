@@ -162,7 +162,7 @@ func _test_large_menus() -> void:
 	_check(caster.charge_action == "magic:astrom", "The selected area spell should start charging")
 	caster.cancel_charge()
 	var editor := game.tactics_editor
-	for index in range(1, 6):
+	for index in range(1, 4):
 		caster.stats.learned_skill_ids.append(StringName("tactic_%d" % index))
 	editor.character_index = 2
 	editor.open_editor()

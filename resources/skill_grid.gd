@@ -1,7 +1,7 @@
 class_name SkillGrid
 extends RefCounted
 
-enum Effect { MAX_HP, MAX_MP, STRENGTH, DEFENSE, AGILITY, LUCK, TACTIC_SLOT, ITEM_CAPACITY, INFUSION_SLOT, WEAPON_POWER, MAGIC_STRENGTH, SPELL, TECHNIQUE }
+enum Effect { MAX_HP, MAX_MP, STRENGTH, DEFENSE, AGILITY, LUCK, TACTIC_SLOT, ITEM_CAPACITY, INFUSION_SLOT, WEAPON_POWER, MAGIC_STRENGTH, SPELL, TECHNIQUE, MAGIC, TECHNIQUE_PLACEHOLDER }
 
 const PORTRAIT_POSITION := Vector2i.ZERO
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
@@ -36,10 +36,12 @@ const SPELLS: Dictionary = {
 	],
 }
 
-const OUTER_EDGE_SPELLS: Dictionary = {
-	&"green_mage": [&"terara", &"terrom", &"aquara", &"aquom", &"curom"],
-	&"blue_mage": [&"galara", &"galom", &"frostara", &"frostom"],
-	&"red_mage": [&"boltara", &"boltom", &"pyrara", &"pyrom", &"astrara", &"astrom"],
+# Indices into each job's content, in slot-one ring order; slot two rotates the layout.
+const JOB_LAYOUTS: Dictionary = {
+	&"attack": [30, 32, 24, 15, 5, 20, 7, 3, 21, 14, 4, 18, 11, 23, 19, 22, 28, 13, 27, 31, 1, 17, 34, 9, 26, 2, 35, 29, 6, 16, 10, 25, 0, 33, 12, 8],
+	&"green_mage": [4, 30, 32, 8, 26, 21, 15, 0, 22, 5, 25, 10, 11, 12, 6, 9, 17, 2, 1, 14, 31, 29, 23, 33, 28, 13, 24, 7, 34, 35, 19, 20, 3, 16, 18, 27],
+	&"blue_mage": [4, 20, 28, 8, 14, 18, 30, 0, 32, 5, 6, 23, 19, 9, 25, 11, 21, 1, 2, 26, 10, 27, 7, 29, 35, 15, 34, 12, 33, 31, 17, 22, 3, 16, 13, 24],
+	&"red_mage": [4, 30, 23, 8, 16, 28, 31, 0, 22, 5, 6, 13, 10, 9, 24, 20, 21, 2, 1, 17, 12, 14, 7, 34, 19, 11, 18, 29, 33, 15, 26, 25, 3, 27, 32, 35],
 }
 
 const CORE_NODES: Array[Dictionary] = [
@@ -47,18 +49,18 @@ const CORE_NODES: Array[Dictionary] = [
 	{"id": &"mp_1", "position": Vector2i(1, -1), "effect": Effect.MAX_MP, "amount": 5, "cost": 2},
 	{"id": &"str_1", "position": Vector2i(0, -1), "effect": Effect.STRENGTH, "amount": 2, "cost": 2},
 	{"id": &"def_1", "position": Vector2i(-1, 0), "effect": Effect.DEFENSE, "amount": 2, "cost": 2},
-	{"id": &"agl_1", "position": Vector2i(-1, 1), "effect": Effect.AGILITY, "amount": 2, "cost": 2},
+	{"id": &"potion_capacity", "position": Vector2i(-1, 1), "effect": Effect.ITEM_CAPACITY, "item_id": &"potion", "amount": 1, "cost": 3},
+	{"id": &"agl_1", "position": Vector2i(2, -1), "effect": Effect.AGILITY, "amount": 2, "cost": 2},
 	{"id": &"lck_1", "position": Vector2i(0, 1), "effect": Effect.LUCK, "amount": 2, "cost": 2},
-	{"id": &"hp_2", "position": Vector2i(2, 0), "effect": Effect.MAX_HP, "amount": 10, "cost": 2},
-	{"id": &"mp_2", "position": Vector2i(2, -1), "effect": Effect.MAX_MP, "amount": 5, "cost": 2},
-	{"id": &"str_2", "position": Vector2i(2, -2), "effect": Effect.STRENGTH, "amount": 2, "cost": 2},
+	{"id": &"hp_2", "position": Vector2i(2, -2), "effect": Effect.MAX_HP, "amount": 10, "cost": 2},
+	{"id": &"mp_2", "position": Vector2i(-2, 2), "effect": Effect.MAX_MP, "amount": 5, "cost": 2},
+	{"id": &"str_2", "position": Vector2i(2, 0), "effect": Effect.STRENGTH, "amount": 2, "cost": 2},
 	{"id": &"def_2", "position": Vector2i(1, -2), "effect": Effect.DEFENSE, "amount": 2, "cost": 2},
 	{"id": &"tactic_1", "position": Vector2i(0, -2), "effect": Effect.TACTIC_SLOT, "amount": 1, "cost": 3},
 	{"id": &"tactic_2", "position": Vector2i(-1, -1), "effect": Effect.TACTIC_SLOT, "amount": 1, "cost": 3},
 	{"id": &"tactic_3", "position": Vector2i(-2, 0), "effect": Effect.TACTIC_SLOT, "amount": 1, "cost": 3},
-	{"id": &"tactic_4", "position": Vector2i(-2, 1), "effect": Effect.TACTIC_SLOT, "amount": 1, "cost": 3},
-	{"id": &"tactic_5", "position": Vector2i(-2, 2), "effect": Effect.TACTIC_SLOT, "amount": 1, "cost": 3},
-	{"id": &"potion_capacity", "position": Vector2i(-1, 2), "effect": Effect.ITEM_CAPACITY, "item_id": &"potion", "amount": 1, "cost": 3},
+	{"id": &"mag_1", "position": Vector2i(-2, 1), "effect": Effect.MAGIC, "amount": 2, "cost": 2},
+	{"id": &"mag_2", "position": Vector2i(-1, 2), "effect": Effect.MAGIC, "amount": 2, "cost": 2},
 	{"id": &"hi_potion_capacity", "position": Vector2i(0, 2), "effect": Effect.ITEM_CAPACITY, "item_id": &"hi_potion", "amount": 1, "cost": 3},
 	{"id": &"revive_capacity", "position": Vector2i(1, 1), "effect": Effect.ITEM_CAPACITY, "item_id": &"revive", "amount": 1, "cost": 3},
 ]
@@ -105,8 +107,9 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 					continue
 				var horizontal := 2 * q + r
 				var left := horizontal < 0 or (horizontal == 0 and r < 0)
-				if left == (slot == 1):
-					positions.append(Vector2i(q, r))
+				if left:
+					var position := Vector2i(q, r)
+					positions.append(position if slot == 1 else -position)
 
 	var content: Array[Dictionary] = []
 	if SPELLS.has(job_id):
@@ -117,7 +120,8 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 		_append_nodes(content, "lck", Effect.LUCK, 2, 3)
 		_append_nodes(content, "hp", Effect.MAX_HP, 10, 1)
 		_append_nodes(content, "def", Effect.DEFENSE, 2, 1)
-		_append_nodes(content, "magic", Effect.MAGIC_STRENGTH, 2, 33 - content.size())
+		_append_nodes(content, "mag", Effect.MAGIC, 2, 4)
+		_append_nodes(content, "magic", Effect.MAGIC_STRENGTH, 2, 32 - content.size())
 	else:
 		_append_nodes(content, "hp", Effect.MAX_HP, 10, 6)
 		_append_nodes(content, "str", Effect.STRENGTH, 2, 4)
@@ -125,17 +129,18 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 		_append_nodes(content, "agl", Effect.AGILITY, 2, 2)
 		_append_nodes(content, "mp", Effect.MAX_MP, 5, 1)
 		_append_nodes(content, "lck", Effect.LUCK, 2, 1)
-		_append_nodes(content, "weapon", Effect.WEAPON_POWER, 2, 13)
+		_append_nodes(content, "weapon", Effect.WEAPON_POWER, 2, 4)
 		for technique in TechniqueBook.TECHNIQUES:
 			if technique["job"] == job_id:
 				content.append({"key": "technique_%s" % technique["id"], "effect": Effect.TECHNIQUE, "technique_id": technique["id"], "amount": 1, "cost": 3})
-	if OUTER_EDGE_SPELLS.has(job_id):
-		_move_outer_edge_spells(content, job_id, positions)
+		_append_nodes(content, "technique_placeholder", Effect.TECHNIQUE_PLACEHOLDER, 0, 8, 3)
+	_append_nodes(content, "tactic", Effect.TACTIC_SLOT, 1, 1, 3)
 	_append_nodes(content, "slot", Effect.INFUSION_SLOT, 1, 3, 3)
 
 	var nodes: Array[Dictionary] = []
-	for index in range(content.size()):
-		var node := content[index]
+	var layout: Array = JOB_LAYOUTS[job_id if SPELLS.has(job_id) else &"attack"]
+	for index in range(positions.size()):
+		var node: Dictionary = content[layout[index]]
 		node["id"] = StringName("%d_%s_%s" % [slot, job_id, node["key"]])
 		node["position"] = positions[index]
 		node["job_id"] = job_id
@@ -143,30 +148,6 @@ static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 		nodes.append(node)
 	_job_node_cache[cache_key] = nodes
 	return nodes.duplicate(true)
-
-static func _move_outer_edge_spells(content: Array[Dictionary], job_id: StringName, positions: Array[Vector2i]) -> void:
-	var outer_magic_indices: Array[int] = []
-	for index in range(content.size()):
-		var position := positions[index]
-		var ring := maxi(maxi(absi(position.x), absi(position.y)), absi(position.x + position.y))
-		if ring == 5 and content[index]["effect"] == Effect.MAGIC_STRENGTH:
-			outer_magic_indices.append(index)
-
-	var outer_index := 0
-	for spell_id in OUTER_EDGE_SPELLS[job_id]:
-		var spell_index := -1
-		for index in range(content.size()):
-			if content[index].get("spell_id") == spell_id:
-				spell_index = index
-				break
-		if spell_index == -1 or outer_index >= outer_magic_indices.size():
-			push_error("Could not place outer-edge spell %s for %s" % [spell_id, job_id])
-			return
-		var magic_index := outer_magic_indices[outer_index]
-		var spell_node := content[spell_index]
-		content[spell_index] = content[magic_index]
-		content[magic_index] = spell_node
-		outer_index += 1
 
 static func _append_nodes(nodes: Array[Dictionary], key: String, effect: Effect, amount: int, count: int, cost: int = 2) -> void:
 	for index in range(count):

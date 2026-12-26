@@ -53,6 +53,7 @@ func _run() -> void:
 	_check(not game.save_confirmation.visible, "Save confirmation should disappear after a short time")
 	_test_edit_and_restore()
 	_test_invalid_saves()
+	_test_grid_migration()
 	await _test_checkpoint_timing()
 	await _test_boss_checkpoint()
 	await _test_confirmation_lifecycle()
@@ -152,6 +153,62 @@ func _test_edit_and_restore() -> void:
 func again_action(member) -> String:
 	return saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)["characters"][2]["tactics"][0]["action"]
 
+func _test_grid_migration() -> void:
+	var original := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)
+	var legacy := original.duplicate(true)
+	legacy["version"] = 2
+	var hero: Dictionary = legacy["characters"][0]
+	hero["learned_nodes"] = ["potion_capacity", "tactic_1", "tactic_4", "tactic_5", "1_green_mage_magic_1", "1_green_mage_magic_8", "2_knight_weapon_13"]
+	hero["skill_points"] = 100
+	while hero["tactics"].size() < 10:
+		hero["tactics"].append({"enabled": true, "condition": "ally_ko", "action": "item_revive"})
+	var loaded := saves.validate(legacy)
+	_check(loaded["ok"], "Valid old grids should migrate")
+	if not loaded["ok"]:
+		return
+	var stats: CharacterStats = loaded["characters"][0]["stats"]
+	_check(stats.skill_points == 110 and stats.magic_strength_bonus() == 2, "Retired nodes must refund their original SP while surviving bonuses remain")
+	_check(stats.tactic_slot_count() == 6 and loaded["characters"][0]["tactics"].size() == 6, "Legacy tactics beyond the unlocked limit must be truncated")
+	_check(&"tactic_4" not in stats.learned_skill_ids and &"2_knight_weapon_13" not in stats.learned_skill_ids, "Retired IDs must not survive migration")
+	var bad := legacy.duplicate(true)
+	bad["characters"][0]["learned_nodes"].append("tactic_4")
+	_check(not saves.validate(bad)["ok"], "Duplicate retired nodes must be rejected")
+	bad = legacy.duplicate(true)
+	bad["characters"][0]["learned_nodes"].append("2_knight_weapon_14")
+	_check(not saves.validate(bad)["ok"], "Unknown retired-looking nodes must be rejected")
+	bad = legacy.duplicate(true)
+	bad["characters"][0]["learned_nodes"].append("1_green_mage_mag_1")
+	_check(not saves.validate(bad)["ok"], "New nodes must not be accepted as legacy nodes")
+	bad = legacy.duplicate(true)
+	bad["characters"][0]["skill_points"] = CheckpointSave.MAX_NUMBER
+	_check(not saves.validate(bad)["ok"], "Migration must reject refunds that exceed the save limit")
+	for job in SkillGrid.JOBS:
+		var id: StringName = job["id"]
+		var old := legacy.duplicate(true)
+		var old_hero: Dictionary = old["characters"][0]
+		old_hero["primary_job"] = String(id)
+		old_hero["secondary_job"] = ""
+		var removed := "magic_%d" % int(CheckpointSave.LEGACY_MAGIC_NODES[id]) if CheckpointSave.LEGACY_MAGIC_NODES.has(id) else "weapon_13"
+		old_hero["learned_nodes"] = ["potion_capacity", "1_%s_%s" % [id, removed]]
+		for version in [1, 2]:
+			old["version"] = version
+			var result := saves.validate(old)
+			_check(result["ok"] and result["characters"][0]["stats"].skill_points == 102, "Removed bonuses must refund for %s in version %d" % [id, version])
+	game._restore_checkpoint(loaded)
+	stats = game.party[0].stats
+	stats.learned_skill_ids.append(&"mag_1")
+	stats.magic += 2
+	stats.learned_skill_ids.append(&"1_green_mage_mag_1")
+	stats.magic += 2
+	var migrated_save := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)
+	var again := saves.validate(migrated_save)
+	_check(again["ok"] and again["characters"][0]["stats"].skill_points == 110, "Saving and reloading must not refund twice")
+	_check(again["ok"] and again["characters"][0]["stats"].magic == stats.magic, "Core and job flat MAG must round-trip exactly once")
+	bad = migrated_save.duplicate(true)
+	bad["characters"][0]["learned_nodes"].append("2_knight_technique_placeholder_1")
+	_check(not saves.validate(bad)["ok"], "Unimplemented placeholders cannot be learned via save files")
+	game._restore_checkpoint(saves.validate(original))
+
 func _test_invalid_saves() -> void:
 	var valid := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)
 	var legacy := valid.duplicate(true)
@@ -170,7 +227,7 @@ func _test_invalid_saves() -> void:
 	_check(high_result["ok"] and high_result["characters"][2]["stats"].magic == 1000000, "Legacy MAG migration should respect the save format's maximum")
 	var missing_mag := valid.duplicate(true)
 	missing_mag["characters"][0]["base_stats"].erase("magic")
-	_check(not saves.validate(missing_mag)["ok"], "Version 2 checkpoints must require MAG")
+	_check(not saves.validate(missing_mag)["ok"], "Current checkpoints must require MAG")
 	var old_save := valid.duplicate(true)
 	old_save["characters"][0].erase("mp_regen_progress")
 	var old_result := saves.validate(old_save)

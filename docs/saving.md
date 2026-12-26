@@ -32,7 +32,7 @@ the previous checkpoint is retained.
 
 JSON keys and IDs are case-sensitive. Each file contains:
 
-- `version`: format version; currently `2`. Version 1 saves are migrated on load.
+- `version`: format version; currently `3`. Versions 1 and 2 are migrated on load.
 - `arena`: positive arena number.
 - `leader`: `hero`, `warrior`, or `mage`; the leader must have positive HP.
 - `characters`: exactly three entries, in `hero`, `warrior`, `mage` order.
@@ -71,9 +71,12 @@ Each character entry contains:
   Editing can grant nodes without adjacency or SP purchase history, but job
   nodes must belong to selected jobs and no more than three infusion-slot
   nodes may be learned across both jobs.
+  Future technique placeholders cannot be learned.
 - `tactics`: ordered objects with boolean `enabled`, string `condition`, and
   string `action`. Include at least the number of rows unlocked by learned
   tactic nodes, and at most ten. Extra configured rows are retained.
+  When loading a version 1 or 2 save, rows beyond the newly unlocked limit
+  are discarded; save the old file separately before loading if they are needed.
 
 Valid tactic conditions are `none`, `enemy_any`, `enemy_closest`,
 `enemy_leader_target`, `enemy_weak_to_earth`, `enemy_weak_to_water`,
@@ -95,7 +98,8 @@ Item maximums, tactic-row capacity, weapon power bonuses, spell unlocks and
 infusion slot counts are derived from learned nodes; do not add them as
 separate save fields. Item counts must not exceed the derived maximum.
 For version 1 saves lacking MAG fields, MAG is reconstructed from the
-character's starting MAG and default growth for its saved level; subsequent
-checkpoints use version 2. Reconstructed MAG is capped at 1,000,000.
+character's starting MAG and default growth for its saved level. Reconstructed
+MAG is capped at 1,000,000. For versions 1 and 2, retired grid nodes are removed
+and their original SP costs refunded; subsequent checkpoints use version 3.
 The game validates all fields before changing live state. Future magic and
 infusion inventory features will extend this versioned format when implemented.

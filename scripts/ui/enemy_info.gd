@@ -6,7 +6,8 @@ var hp_bar: GoBar
 var hp_label: Label
 var stats_label: Label
 var affinities_label: Label
-var status_label: Label
+var status_icons: HBoxContainer
+var current_enemy: Enemy
 
 func setup() -> void:
 	GoStyle.style_hud_panel(self)
@@ -28,9 +29,8 @@ func setup() -> void:
 	stats_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_COMPACT))
 	vbox.add_child(stats_label)
 
-	status_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_COMPACT))
-	status_label.tooltip_text = "BL: Darkness (blind); SL: Sleep; WK: Weakened; PN: Pinned"
-	vbox.add_child(status_label)
+	status_icons = preload("res://scripts/ui/status_icon_row.gd").new()
+	vbox.add_child(status_icons)
 
 	affinities_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_COMPACT))
 	vbox.add_child(affinities_label)
@@ -42,20 +42,12 @@ func show_enemy(enemy: Enemy) -> void:
 		hide_panel()
 		return
 	visible = true
+	current_enemy = enemy
 	name_label.text = enemy.stats.character_name
 	hp_bar.set_values(enemy.stats.current_hp, enemy.stats.max_hp, false)
 	hp_label.text = "HP: %d/%d" % [enemy.stats.current_hp, enemy.stats.max_hp]
 	stats_label.text = "STR:%d DEF:%d AGL:%d" % [enemy.stats.strength, enemy.stats.defense, enemy.stats.agility]
-	var statuses: Array[String] = []
-	if enemy.darkness_remaining > 0.0:
-		statuses.append("[BL]")
-	if enemy.sleep_remaining > 0.0:
-		statuses.append("[SL]")
-	if enemy.weakened_remaining > 0.0:
-		statuses.append("[WK]")
-	if enemy.pinned_remaining > 0.0:
-		statuses.append("[PN]")
-	status_label.text = " ".join(statuses)
+	status_icons.update_effects(enemy)
 	var affinities := enemy.affinities
 	var elements := affinities.keys()
 	elements.sort()
@@ -77,3 +69,8 @@ func show_enemy(enemy: Enemy) -> void:
 
 func hide_panel() -> void:
 	visible = false
+	current_enemy = null
+
+func _process(_delta: float) -> void:
+	if visible and is_instance_valid(current_enemy):
+		status_icons.update_effects(current_enemy)

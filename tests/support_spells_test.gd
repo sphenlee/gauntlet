@@ -197,12 +197,14 @@ func _test_tactics_and_ui() -> void:
 	_check(TacticsEngine.evaluate(caster, tactics, game.party, game.enemies, caster, game.items).get("target") == enemy, "Sleep tactics should select an awake enemy")
 	ally.shell_remaining = 10.0
 	game.character_info._process(0.0)
-	var badge := game.character_info._find_child_recursive(game.character_info.rows[1], "StatusLabel") as Label
-	_check(badge.visible, "Shell must appear in the party status display")
+	var badge := game.character_info._find_child_recursive(game.character_info.rows[1], "shell") as TextureRect
+	_check(badge != null and badge.visible and badge.texture == GoUi.icons().texture(GoIconSet.SHIELD_CHECK), "Shell must use the shield icon in the party status display")
 	enemy.sleep_remaining = 10.0
 	enemy.darkness_remaining = 10.0
 	game.enemy_info.show_enemy(enemy)
-	_check(game.enemy_info.status_label.text.contains("[BL]") and game.enemy_info.status_label.text.contains("[SL]"), "Enemy info must show both status badges")
+	var darkness := game.enemy_info.status_icons.get_node("darkness") as TextureRect
+	var sleep := game.enemy_info.status_icons.get_node("sleep") as TextureRect
+	_check(darkness.visible and sleep.visible and darkness.texture == GoUi.icons().texture(GoIconSet.EYE_OFF) and sleep.texture == GoUi.icons().texture(GoIconLibrary.ZZZ), "Enemy info must show Darkness and Sleep icons")
 
 func _test_save() -> void:
 	caster.tactics[0].action = Tactic.Action.SPELL
@@ -214,6 +216,10 @@ func _test_save() -> void:
 		_check(result["characters"][0]["tactics"][0].spell_id == &"arise", "Support spell tactics must survive checkpoint reconstruction")
 		game._restore_checkpoint(result)
 		_check(ally.shell_remaining == 0.0 and game.enemies.is_empty() and game.arena.portal_active, "Checkpoint restoration must clear temporary statuses and restore an empty arena")
+		var ally_icons = ally.get_node("HPBar/FloatingStatusIcons")
+		ally_icons._process(0.0)
+		game.character_info._process(0.0)
+		_check(not ally_icons.sprite.visible and not game.character_info._find_child_recursive(game.character_info.rows[1], "shell").visible, "Checkpoint restoration must clear Shell icons")
 		game._spawn_enemies()
 		enemy = game.enemies[0]
 		enemy.set_physics_process(false)

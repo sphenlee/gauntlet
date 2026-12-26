@@ -4,8 +4,9 @@ extends PanelContainer
 signal menu_closed
 signal tactics_opened
 signal skills_opened
+signal party_opened
 
-var entries: Array[String] = ["Tactics", "Skills"]
+var entries: Array[String] = ["Party", "Tactics", "Skills"]
 var selected_index: int = 0
 var is_open: bool = false
 var list: VBoxContainer
@@ -226,6 +227,8 @@ func handle_input(event: InputEvent) -> bool:
 				tactics_opened.emit()
 			"Skills":
 				skills_opened.emit()
+			"Party":
+				party_opened.emit()
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		close_menu()

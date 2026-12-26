@@ -20,7 +20,7 @@ const MAGIC_DEFAULTS := {
 @export var level: int = 1
 @export var experience: int = 0
 
-enum SkillResult { OK, UNKNOWN_NODE, ALREADY_LEARNED, NOT_ADJACENT, INSUFFICIENT_SP, INVALID_EFFECT, INFUSION_SLOTS_FULL }
+enum SkillResult { OK, UNKNOWN_NODE, ALREADY_LEARNED, NOT_ADJACENT, INSUFFICIENT_SP, INVALID_EFFECT, INFUSION_SLOTS_FULL, NOT_IMPLEMENTED }
 enum JobResult { OK, UNKNOWN_JOB, INVALID_SLOT, LEVEL_TOO_LOW, PRIMARY_REQUIRED, SLOT_FILLED, DUPLICATE_JOB }
 
 @export var skill_points: int = 5
@@ -126,6 +126,9 @@ func skill_status(id: StringName) -> SkillResult:
 	if id in learned_skill_ids:
 		return SkillResult.ALREADY_LEARNED
 
+	if node["effect"] == SkillGrid.Effect.TECHNIQUE_PLACEHOLDER:
+		return SkillResult.NOT_IMPLEMENTED
+
 	if node["effect"] == SkillGrid.Effect.INFUSION_SLOT and infusion_slot_count() >= 5:
 		return SkillResult.INFUSION_SLOTS_FULL
 
@@ -168,6 +171,7 @@ func learn_skill(id: StringName) -> SkillResult:
 		SkillGrid.Effect.MAX_HP: max_hp += amount
 		SkillGrid.Effect.MAX_MP: max_mp += amount
 		SkillGrid.Effect.STRENGTH: strength += amount
+		SkillGrid.Effect.MAGIC: magic += amount
 		SkillGrid.Effect.DEFENSE: defense += amount
 		SkillGrid.Effect.AGILITY: agility += amount
 		SkillGrid.Effect.LUCK: luck += amount
@@ -203,6 +207,10 @@ func tactic_slot_count() -> int:
 	for node in SkillGrid.CORE_NODES:
 		if node["effect"] == SkillGrid.Effect.TACTIC_SLOT and node["id"] in learned_skill_ids:
 			count += node["amount"]
+	for slot in [1, 2]:
+		for node in _selected_job_nodes(slot):
+			if node["effect"] == SkillGrid.Effect.TACTIC_SLOT and node["id"] in learned_skill_ids:
+				count += node["amount"]
 	return count
 
 func item_capacity_bonus(item_id: StringName) -> int:

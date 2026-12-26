@@ -92,6 +92,11 @@ Player character weapon attacks always hit. Enemy weapon attacks have a hit
 chance of `100 / (100 + target AGL)`; an enemy affected by Darkness always
 misses its weapon attacks.
 
+Active status effects appear as icons above floating HP bars and in the party or
+selected-enemy status panel; hovering over a panel icon describes the effect.
+The party panel reserves space for one icon per character. If characters gain
+multiple simultaneous statuses, choose a way to display them in that space.
+
 Characters and enemies should move during the charging phase to remain within range of the target of the action.
 The party leader can be moved manually by the player and this overrides the automatic movement temporarily.
 Other characters only returns to their formation behind party leader if they are not charging or performing
@@ -123,6 +128,7 @@ The game should use a gamepad for input (with keyboard for backup).
 | Open main menu | Triangle | M |
 | Actions: switch character | L1 / R1 | Q / E |
 | Tactics: switch character | L1 / R1 | Q / E |
+| Skills / Party: switch character | L1 / R1 | Q / E |
 | Tactics: move row down | Square | S |
 | Quit game | — | Escape |
 
@@ -318,6 +324,13 @@ on the left.
 Show the following entries:
  * Tactics - open tactics editor
  * Skills - open the skill grid
+ * Party - view each character's vitals, jobs, weapon and attributes
+
+The Party screen starts with the leader. L1/R1 or Q/E switches characters, and
+Circle/Backspace returns to the menu. Its radar uses a shared scale across the
+party and shows effective MAG; the outer-ring value is displayed alongside it.
+The Party, Skills and Tactics screens show the selected character in a floating
+preview at the top left. The character cheers when selected, then idles while the menu is open.
 
 Saving
 ------

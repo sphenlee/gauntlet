@@ -85,7 +85,7 @@ func _test_grid() -> void:
 					_check(node["cost"] == 3 and not TechniqueBook.definition(node["technique_id"]).is_empty(), "Technique nodes must have catalog entries and cost 3 SP")
 				elif node["effect"] == SkillGrid.Effect.WEAPON_POWER:
 					powers += 1
-			_check(nodes.size() == 36 and techniques == 2 and powers == 13, "Each weapon grid must replace exactly two power nodes")
+			_check(nodes.size() == 36 and techniques == 2 and powers == 4, "Each weapon grid must retain two implemented techniques and four power nodes")
 			var stats := CharacterStats.new()
 			stats.level = 20
 			stats.skill_points = 100
@@ -98,7 +98,7 @@ func _test_grid() -> void:
 			for node in nodes:
 				if node["effect"] == SkillGrid.Effect.TECHNIQUE and selected.is_empty():
 					selected = node
-				elif node["effect"] != SkillGrid.Effect.INFUSION_SLOT:
+				elif node["effect"] not in [SkillGrid.Effect.INFUSION_SLOT, SkillGrid.Effect.TECHNIQUE_PLACEHOLDER]:
 					stats.learned_skill_ids.append(node["id"])
 			_check(stats.learn_skill(selected["id"]) == CharacterStats.SkillResult.OK and stats.skill_points == 97 and TechniqueBook.is_learned(stats, selected["technique_id"]), "Technique nodes must be learnable in either job slot")
 	_equip(&"knight", true)
@@ -211,7 +211,9 @@ func _test_tactics() -> void:
 	result = TacticsEngine.evaluate(actor, rows, game.party, game.enemies, actor, game.items)
 	_check(result.get("action") == "attack", "Tactics should not refresh an active pinning status")
 	game.enemy_info.show_enemy(first)
-	_check(game.enemy_info.status_label.text.contains("[PN]") and game.enemy_info.status_label.text.contains("[WK]"), "Enemy info should show both physical statuses")
+	var weakened := game.enemy_info.status_icons.get_node("weakened") as TextureRect
+	var pinned := game.enemy_info.status_icons.get_node("pinned") as TextureRect
+	_check(weakened.visible and pinned.visible and weakened.texture == GoUi.icons().texture(GoIconLibrary.SWORD_OFF) and pinned.texture == GoUi.icons().texture(GoIconLibrary.CLOCK_PAUSE), "Enemy info should show the Weakened and Pinned icons")
 	_equip(&"two_handed_sword")
 	tactic.spell_id = &"sweeping_strike"
 	second.position = Vector3(4.01, 0, 0)

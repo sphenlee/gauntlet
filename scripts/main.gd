@@ -1,7 +1,7 @@
 class_name GameManager
 extends Node3D
 
-enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR, SKILL_GRID, SAVE_PICKER }
+enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR, SKILL_GRID, SAVE_PICKER, PARTY_SCREEN }
 
 const PARTY_MODELS := {
 	"Hero": preload("res://addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb"),
@@ -61,6 +61,7 @@ var is_game_over: bool = false
 var main_menu: MainMenu
 var tactics_editor: TacticsEditor
 var skill_grid: SkillGridScreen
+var party_screen: PartyScreen
 var save_picker: SaveSlotPicker
 var save_notice: Label
 var save_confirmation: Label
@@ -102,6 +103,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	GoUi.use_preset(GoThemePresets.MEDIEVAL_DARK)
 	GoUi.add_icons(GoGameIcons.icon_set())
+	GoUi.add_icons(GoIconLibrary.icon_set())
 	_build_arena()
 	_build_party()
 	_build_camera()
@@ -232,6 +234,10 @@ func _add_hp_bar(entity: CharacterBody3D, color: Color) -> void:
 	bar.set_surface_override_material(0, shader_mat)
 
 	entity.add_child(bar)
+	var status_icons := preload("res://scripts/ui/floating_status_icons.gd").new()
+	status_icons.name = "FloatingStatusIcons"
+	status_icons.setup(entity)
+	bar.add_child(status_icons)
 
 func _build_camera() -> void:
 	camera_controller = CameraController.new()
@@ -371,6 +377,7 @@ func _build_ui() -> void:
 	main_menu.menu_closed.connect(_on_main_menu_closed)
 	main_menu.tactics_opened.connect(_on_tactics_opened)
 	main_menu.skills_opened.connect(_on_skills_opened)
+	main_menu.party_opened.connect(_on_party_opened)
 	canvas.add_child(main_menu)
 	main_menu.setup(party)
 
@@ -397,6 +404,15 @@ func _build_ui() -> void:
 	skill_grid.skill_learned.connect(_on_skill_learned)
 	canvas.add_child(skill_grid)
 	skill_grid.setup(party)
+
+	party_screen = PartyScreen.new()
+	party_screen.anchor_left = 0.05
+	party_screen.anchor_top = 0.05
+	party_screen.anchor_right = 0.95
+	party_screen.anchor_bottom = 0.95
+	party_screen.screen_closed.connect(_on_party_screen_closed)
+	canvas.add_child(party_screen)
+	party_screen.setup(party)
 
 	save_notice = GoStyle.label("", GoTheme.ROLE_BODY, GoUi.color(GoTheme.DANGER))
 	save_notice.anchor_left = 0.2
@@ -685,6 +701,9 @@ func _input(event: InputEvent) -> void:
 		GameState.SKILL_GRID:
 			if skill_grid.handle_input(event):
 				get_viewport().set_input_as_handled()
+		GameState.PARTY_SCREEN:
+			if party_screen.handle_input(event):
+				get_viewport().set_input_as_handled()
 		GameState.SAVE_PICKER:
 			if save_picker.handle_input(event):
 				get_viewport().set_input_as_handled()
@@ -701,7 +720,7 @@ func _set_game_state(new_state: GameState) -> void:
 			command_cursor_tween.kill()
 		command_cursor.visible = false
 	# Pause while any menu is open
-	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible or skill_grid.visible or save_picker.visible
+	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible or skill_grid.visible or party_screen.visible or save_picker.visible
 	camera_controller.process_mode = Node.PROCESS_MODE_ALWAYS if command_menu.is_open else Node.PROCESS_MODE_PAUSABLE
 
 func _on_save_slot_chosen(slot: int) -> void:
@@ -1184,6 +1203,16 @@ func _on_skills_opened() -> void:
 	_set_game_state(GameState.SKILL_GRID)
 
 func _on_skill_grid_closed() -> void:
+	main_menu.open_menu(false)
+	_set_game_state(GameState.MAIN_MENU)
+
+func _on_party_opened() -> void:
+	main_menu.is_open = false
+	main_menu.visible = false
+	party_screen.open_screen(party_leader_index)
+	_set_game_state(GameState.PARTY_SCREEN)
+
+func _on_party_screen_closed() -> void:
 	main_menu.open_menu(false)
 	_set_game_state(GameState.MAIN_MENU)
 

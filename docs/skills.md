@@ -36,6 +36,7 @@ attack, and the second job is secondary.
 The magic jobs have cells for each level of each spell, magic strength bonuses, MP increases, etc..
 The weapon jobs have cells for physical techniques, weapon usage, strength bonuses, HP increases etc...
 Each job also has a few cells for adding infusion slots to their weapon. (See [infusions](./infusions.md))
+Future technique cells are visible but cannot be learned until their techniques are implemented.
 
 The green mage uses a rod, the blue mage uses an orb, and the red mage uses a staff.
 The weapon jobs use a sword, two-handed sword and a bow.
@@ -54,6 +55,8 @@ Open Skills from the main menu. Use the D-pad or arrow keys to navigate the grid
 to learn a skill, and L1/R1 or Q/E to switch characters. At level 5, confirm
 on the portrait and use left/right to choose a permanent primary job. At level
 20, confirm on the portrait again to choose a different secondary job.
+The portrait details describe job selection; character attributes and weapon
+details are available from the Party screen in the main menu.
 Circle/Backspace returns to the main menu. The screen shows each node's cost, effect
 and availability; spell nodes also show their tier, targets, effect and MP cost.
 Technique nodes show their effect, MP cost and charge time.
@@ -85,49 +88,52 @@ cost SP or require adjacency.
 ```
 
 The first 2 layers (18 cells) have:
-* 5 tactics slots (taking the intial 5 up to a max of 10)
-* 10 general upgrades for stats (which stats have one rather than two upgrades
-  will be decided later)
+* 3 tactics slots (taking the initial 5 up to 8); each job grid adds one more
+* 12 general stat upgrades, including two flat MAG +2 upgrades
 * 3 party-wide item capacity upgrades, one each for potion, hi-potion and
-  revive: each increases that item's maximum restored at each level by 1
+  revive: each increases that item's maximum restored at each level by 1.
+  Potion capacity is available immediately; hi-potion and revive are in the next ring.
 
 The next 3 layers (72 cells total, 36 cells for each semicircular half) are for the job specific cells.
+Mage spell families are grouped by direction: tier 1 spells are in the inner
+job ring, tiers 2 and 3 in the middle ring, and tier 4 in the outer ring.
+Standalone spells do not have a tier-based placement.
 
 === One handed sword
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
-* Disrupting Strike and Weakening Strike
+* 1 tactic slot, 4 weapon POW +2% upgrades
+* Disrupting Strike, Weakening Strike and 8 future techniques
 
 === Two-handed sword
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
-* Heavy Blow and Sweeping Strike
+* 1 tactic slot, 4 weapon POW +2% upgrades
+* Heavy Blow, Sweeping Strike and 8 future techniques
 
 === Archer
 * upgrades for stats, mostly HP, STR, DEF
 * 3 additional infusion slots
-* Pinning Shot and Piercing Shot
+* 1 tactic slot, 4 weapon POW +2% upgrades
+* Pinning Shot, Piercing Shot and 8 future techniques
 
 === Green Mage
 * the Green Magic spells (see [magic](./magic.md))
-* upgrades for stats, mostly MP, AGL, LCK
-* level 3 and 4 spells on the outer ring; magic-strength bonuses swap into the
-  spells' former cells
+* upgrades for stats, mostly MP, AGL, LCK, including 4 flat MAG +2 nodes
+* 1 tactic slot, 3 magic strength +2% upgrades
 * 3 additional infusion slots
 
 === Blue Mage
 * the Blue Magic spells (see [magic](./magic.md))
-* upgrades for stats, mostly MP, AGL, LCK
-* level 3 and 4 spells on the outer ring; magic-strength bonuses swap into the
-  spells' former cells
+* upgrades for stats, mostly MP, AGL, LCK, including 4 flat MAG +2 nodes
+* 1 tactic slot, 6 magic strength +2% upgrades
 * 3 additional infusion slots
 * (rest to be decided and added here)
 
 === Red Mage
 * the Red Magic spells (see [magic](./magic.md))
-* upgrades for stats, mostly MP, AGL, LCK
-* level 3 and 4 spells on the outer ring; magic-strength bonuses swap into the
-  spells' former cells
+* upgrades for stats, mostly MP, AGL, LCK, including 4 flat MAG +2 nodes
+* 1 tactic slot, 4 magic strength +2% upgrades
 * 3 additional infusion slots
 * (rest to be decided and added here)
 

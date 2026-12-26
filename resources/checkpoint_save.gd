@@ -1,7 +1,7 @@
 class_name CheckpointSave
 extends RefCounted
 
-const VERSION := 2
+const VERSION := 3
 const SLOT_COUNT := 10
 const CHARACTER_IDS := ["hero", "warrior", "mage"]
 const STAT_FIELDS := ["max_hp", "max_mp", "strength", "magic", "defense", "agility", "luck"]
@@ -48,6 +48,7 @@ const TECHNIQUE_PREFIX := "technique_"
 const LEGACY_ACTIONS := {"spell_fire": "spell_pyre"}
 const ITEM_BASE := {"potion": 3, "hi_potion": 1, "revive": 1}
 const MAX_NUMBER := 1000000
+const LEGACY_MAGIC_NODES := {&"green_mage": 8, &"blue_mage": 11, &"red_mage": 9}
 
 var directory: String
 
@@ -215,11 +216,27 @@ func _validate_character(entry: Variant, index: int, version: int) -> Dictionary
 	var learned: Variant = entry.get("learned_nodes")
 	if not learned is Array:
 		return _error("%s.learned_nodes must be an array" % path)
+	var seen: Array[String] = []
+	var retired_tactics := 0
 	for id in learned:
 		if not id is String or id.is_empty():
 			return _error("%s.learned_nodes must contain nonempty IDs" % path)
+		if id in seen:
+			return _error("%s.learned_nodes contains an unknown or duplicate node: %s" % [path, id])
+		seen.append(id)
+		if version < 3:
+			var refund := _legacy_retired_node_cost(stats, id)
+			if refund > 0:
+				if stats.skill_points + refund > MAX_NUMBER:
+					return _error("%s.skill_points exceeds the maximum after migration" % path)
+				stats.skill_points += refund
+				if id in ["tactic_4", "tactic_5"]:
+					retired_tactics += 1
+				continue
 		var node := stats._skill_node(StringName(id))
-		if node.is_empty() or StringName(id) in stats.learned_skill_ids:
+		if node.is_empty() or node["effect"] == SkillGrid.Effect.TECHNIQUE_PLACEHOLDER:
+			return _error("%s.learned_nodes contains an unknown or duplicate node: %s" % [path, id])
+		if version < 3 and (node["effect"] == SkillGrid.Effect.MAGIC or (node.has("job_id") and node["effect"] == SkillGrid.Effect.TACTIC_SLOT)):
 			return _error("%s.learned_nodes contains an unknown or duplicate node: %s" % [path, id])
 		stats.learned_skill_ids.append(StringName(id))
 		var field := _stat_field(node["effect"])
@@ -240,8 +257,9 @@ func _validate_character(entry: Variant, index: int, version: int) -> Dictionary
 	if not (regen_progress is int or regen_progress is float) or not is_finite(float(regen_progress)) or regen_progress < 0.0 or regen_progress >= 1.0:
 		return _error("%s.mp_regen_progress must be a number from 0 inclusive to 1 exclusive" % path)
 	var rows: Variant = entry.get("tactics")
-	if not rows is Array or rows.size() < stats.tactic_slot_count() or rows.size() > 10:
-		return _error("%s.tactics must contain %d to 10 rows" % [path, stats.tactic_slot_count()])
+	var required_rows := stats.tactic_slot_count() + retired_tactics
+	if not rows is Array or rows.size() < required_rows or rows.size() > 10:
+		return _error("%s.tactics must contain %d to 10 rows" % [path, required_rows])
 	var tactics: Array[Tactic] = []
 	for row_index in range(rows.size()):
 		var row: Variant = rows[row_index]
@@ -268,7 +286,27 @@ func _validate_character(entry: Variant, index: int, version: int) -> Dictionary
 		else:
 			tactic.action = ACTIONS[action]
 		tactics.append(tactic)
+	if version < 3:
+		tactics.resize(stats.tactic_slot_count())
 	return {"ok": true, "stats": stats, "tactics": tactics}
+
+static func _legacy_retired_node_cost(stats: CharacterStats, id: String) -> int:
+	if id in ["tactic_4", "tactic_5"]:
+		return 3
+	for slot in [1, 2]:
+		var job := stats._selected_job(slot)
+		if job == &"":
+			continue
+		if LEGACY_MAGIC_NODES.has(job):
+			var remaining := int(LEGACY_MAGIC_NODES[job]) - 5
+			for index in range(remaining + 1, int(LEGACY_MAGIC_NODES[job]) + 1):
+				if id == "%d_%s_magic_%d" % [slot, job, index]:
+					return 2
+		else:
+			for index in range(5, 14):
+				if id == "%d_%s_weapon_%d" % [slot, job, index]:
+					return 2
+	return 0
 
 static func _integer_in(value: Variant, minimum: int, maximum: int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value)) and value >= minimum and value <= maximum
@@ -278,6 +316,7 @@ static func _stat_field(effect: int) -> String:
 		SkillGrid.Effect.MAX_HP: return "max_hp"
 		SkillGrid.Effect.MAX_MP: return "max_mp"
 		SkillGrid.Effect.STRENGTH: return "strength"
+		SkillGrid.Effect.MAGIC: return "magic"
 		SkillGrid.Effect.DEFENSE: return "defense"
 		SkillGrid.Effect.AGILITY: return "agility"
 		SkillGrid.Effect.LUCK: return "luck"

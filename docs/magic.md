@@ -29,7 +29,8 @@ reach each target. Projectiles track moving targets; if a target disappears or
 the projectile expires before reaching it, that target takes no damage.
 Magic damage uses MAG rather than STR. Magic-strength nodes from either job
 increase MAG for damage spells of every school; they do not affect weapon
-attacks or fixed-percentage healing.
+attacks or fixed-percentage healing. Flat MAG nodes increase the character's
+MAG stat before those percentage bonuses are applied.
 
 MP is refilled when entering a new arena. There is no passive MP regeneration or
 spell refund. A normal weapon attack that deals damage restores 2 MP to its user, up to

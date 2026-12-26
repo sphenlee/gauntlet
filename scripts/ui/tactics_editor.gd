@@ -19,6 +19,7 @@ var action_picker_choices: Array[Dictionary] = []
 var grid_container: VBoxContainer
 var column_header: HBoxContainer
 var header_label: Label
+var character_preview: MenuCharacterPreview
 var swap_hint_label: Label
 var picker_panel: PanelContainer
 var picker_scroll: ScrollContainer
@@ -29,8 +30,13 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
 	party = p_party
 
+	var frame := HBoxContainer.new()
+	add_child(frame)
+	character_preview = MenuCharacterPreview.new()
+	frame.add_child(character_preview)
 	var main_vbox := GoStyle.column(8)
-	add_child(main_vbox)
+	main_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.add_child(main_vbox)
 
 	# Header showing which character
 	header_label = GoStyle.label("", GoTheme.ROLE_TITLE)
@@ -93,6 +99,7 @@ func open_editor() -> void:
 	editor_state = EditorState.GRID
 	cursor_row = 0
 	cursor_col = Column.TOGGLE
+	character_preview.show_character(party[character_index], true)
 	_refresh_display()
 
 func close_editor() -> void:
@@ -103,6 +110,7 @@ func _refresh_display() -> void:
 	party[character_index].ensure_tactic_slots()
 	cursor_row = mini(cursor_row, party[character_index].stats.tactic_slot_count() - 1)
 	header_label.text = "Tactics: " + party[character_index].stats.character_name
+	character_preview.show_character(party[character_index])
 	_build_grid()
 
 func _column_label(text: String, column: int) -> Label:

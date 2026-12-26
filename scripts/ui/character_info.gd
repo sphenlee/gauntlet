@@ -1,6 +1,8 @@
 class_name CharacterInfoPanel
 extends PanelContainer
 
+const HP_BAR_SIZE := Vector2(120, 18)
+
 var party: Array[PlayerCharacter] = []
 var rows: Array[PanelContainer] = []
 var container: VBoxContainer
@@ -53,18 +55,22 @@ func _build_rows() -> void:
 		SelectionChevron.attach(name_label)
 		row.add_child(name_label)
 
-		var status_label := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
-		status_label.name = "StatusLabel"
-		status_label.text = "SH"
-		status_label.tooltip_text = "Shell: increased defense"
-		status_label.visible = false
-		row.add_child(status_label)
+		var status_slot := Control.new()
+		status_slot.custom_minimum_size = Vector2(HP_BAR_SIZE.y, HP_BAR_SIZE.y)
+		status_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		status_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(status_slot)
+
+		var status_icons := preload("res://scripts/ui/status_icon_row.gd").new(int(HP_BAR_SIZE.y))
+		status_icons.name = "StatusIcons"
+		status_slot.add_child(status_icons)
+		status_icons.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 		# HP bar with overlaid text
 		var hp_container = _make_bar_with_label(
 			"HPBar", "HPLabel",
 			character.stats.max_hp, character.stats.current_hp,
-			Vector2(120, 18),
+			HP_BAR_SIZE,
 			"%d/%d" % [character.stats.current_hp, character.stats.max_hp]
 		)
 		row.add_child(hp_container)
@@ -134,9 +140,9 @@ func _process(_delta: float) -> void:
 		var mp_bar = _find_child_recursive(row, "MPBar") as GoBar
 		var mp_label = _find_child_recursive(row, "MPLabel") as Label
 		var name_label = _find_child_recursive(row, "NameLabel") as Label
-		var status_label = _find_child_recursive(row, "StatusLabel") as Label
-		if status_label:
-			status_label.visible = character.shell_remaining > 0.0
+		var status_icons = _find_child_recursive(row, "StatusIcons")
+		if status_icons:
+			status_icons.update_effects(character)
 
 		# Update charge bar
 		if charge_bar:

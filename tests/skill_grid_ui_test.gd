@@ -61,29 +61,39 @@ func _navigate_to(target: Vector2i) -> bool:
 	return false
 
 func _learn(id: StringName) -> void:
-	var node := SkillGrid.core_node(id)
+	var node := game.party[game.skill_grid.character_index].stats._skill_node(id)
 	_check(_navigate_to(node["position"]), "Cannot navigate to %s" % id)
 	_press(&"action_confirm")
 
 func _test_menu_and_navigation() -> void:
 	_press(&"open_main_menu")
 	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused, "Main menu should pause the game")
-	_press(&"menu_down")
+	_press(&"menu_up")
 	_press(&"action_confirm")
 	_check(game.game_state == GameManager.GameState.SKILL_GRID and paused, "Skills should open while paused")
 	_check(game.skill_grid.visible and not game.main_menu.visible, "Skills should replace the main menu")
-	_check(game.skill_grid.header.text.contains("Hero") and game.skill_grid.header.text.contains("SP 5"), "Grid should show character and SP")
-	_check(game.skill_grid.header.text.contains("Jobs: None / None"), "Grid should show unselected jobs")
-	_check(game.skill_grid.details.text.contains("MAG 10.00"), "Grid should display the character's MAG")
+	_check(game.skill_grid.header.text == "Skills: Hero" and game.skill_grid.subheading.text.contains("SP 5"), "Grid should show character in the heading and SP below")
+	_check(game.skill_grid.subheading.text.contains("Jobs: None / None"), "Grid should show unselected jobs")
+	_check(game.skill_grid.details.text.contains("Job selection") and not game.skill_grid.details.text.contains("STR"), "Portrait details should focus on job selection")
 	var stats := game.party[0].stats
 	_check(game.party[1].stats.magic == 10 and game.party[2].stats.magic == 15, "Mage should start with more MAG than the other characters")
 	_check(stats.growth_mag == 2 and game.party[1].stats.growth_mag == 1 and game.party[2].stats.growth_mag == 4, "Each character should have the intended MAG growth")
 	stats.primary_job = &"archer"
 	game.skill_grid._refresh()
-	_check(game.skill_grid.header.text.contains("Jobs: Archer / None"), "Grid should show the selected primary job")
+	_check(game.skill_grid.subheading.text.contains("Jobs: Archer / None"), "Grid should show the selected primary job")
+	for node in SkillGrid.job_nodes(&"archer", 1):
+		if node["effect"] == SkillGrid.Effect.TECHNIQUE_PLACEHOLDER:
+			game.skill_grid.cursor_position = node["position"]
+			game.skill_grid._refresh()
+			_check(game.skill_grid.details.text.contains("not yet implemented"), "Placeholder details must explain why it is unavailable")
+			_press(&"action_confirm")
+			_check(stats.skill_points == 5 and node["id"] not in stats.learned_skill_ids, "A placeholder must not spend SP")
+			break
+	game.skill_grid.cursor_position = Vector2i.ZERO
 	stats.secondary_job = &"knight"
 	game.skill_grid._refresh()
-	_check(game.skill_grid.header.text.contains("Jobs: Archer / Knight"), "Grid should show both selected jobs")
+	_check(game.skill_grid.subheading.text.contains("Jobs: Archer / Knight"), "Grid should show both selected jobs")
+	_check(game.skill_grid.details.text.contains("Both job slots are selected"), "Portrait should explain when both jobs are selected")
 	stats.primary_job = &""
 	stats.secondary_job = &""
 	game.skill_grid._refresh()
@@ -96,6 +106,9 @@ func _test_menu_and_navigation() -> void:
 	game.skill_grid.cursor_position = magic_node["position"]
 	game.skill_grid._refresh()
 	_check(game.skill_grid.details.text.contains("MAG +2%") and game.skill_grid.details.text.contains("all damage spells"), "Magic node UI should describe the global MAG bonus")
+	game.skill_grid.cursor_position = SkillGrid.core_node(&"mag_1")["position"]
+	game.skill_grid._refresh()
+	_check(game.skill_grid.details.text.contains("MAG +2") and not game.skill_grid.details.text.contains("MAG +2%"), "Flat MAG must be distinguished from the percentage bonus")
 	_test_spell_descriptions()
 	stats.primary_job = &""
 	game.skill_grid.cursor_position = Vector2i.ZERO
@@ -204,13 +217,28 @@ func _test_purchases_and_inventory() -> void:
 	_check(hp_bar.maximum() == 110 and hp_bar.value() == 100, "HP bar must use the upgraded maximum")
 
 	var stats := game.party[0].stats
-	stats.skill_points = 100
-	for id in [&"mp_1", &"str_1", &"def_1", &"agl_1", &"lck_1", &"tactic_1", &"tactic_2", &"tactic_3", &"tactic_4", &"tactic_5", &"potion_capacity", &"hi_potion_capacity"]:
+	stats.skill_points = 10000
+	for id in [&"mp_1", &"str_1", &"def_1", &"agl_1", &"lck_1", &"tactic_1", &"tactic_2", &"tactic_3", &"potion_capacity", &"hi_potion_capacity"]:
 		_learn(id)
 		_check(id in stats.learned_skill_ids, "Grid should purchase %s" % id)
 	game.character_info._process(0.0)
 	var mp_bar := game.character_info._find_child_recursive(game.character_info.rows[0], "MPBar") as GoBar
 	_check(mp_bar.maximum() == 55 and mp_bar.value() == 50, "MP bar must use the upgraded maximum")
+	for slot in [1, 2]:
+		var job_nodes := stats._selected_job_nodes(slot)
+		var changed := true
+		while changed:
+			changed = false
+			for node in job_nodes:
+				if node["effect"] in [SkillGrid.Effect.TACTIC_SLOT, SkillGrid.Effect.INFUSION_SLOT, SkillGrid.Effect.TECHNIQUE_PLACEHOLDER]:
+					continue
+				if stats.skill_status(node["id"]) == CharacterStats.SkillResult.OK:
+					stats.learn_skill(node["id"])
+					changed = true
+		for node in job_nodes:
+			if node["effect"] == SkillGrid.Effect.TACTIC_SLOT:
+				_learn(node["id"])
+				_check(node["id"] in stats.learned_skill_ids, "Job tactic node should be purchasable through the grid")
 	_check(game.party[0].tactics.size() == 10, "Tactic upgrades should create usable rows immediately")
 	_check(game.party[0].tactics[0].enabled and game.party[0].tactics[0].action == Tactic.Action.ATTACK, "Existing tactics must be preserved")
 	_check(game.items["potion"]["max"] == 4 and game.items["hi_potion"]["max"] == 2, "All item node types should update their respective maximum")
@@ -218,7 +246,7 @@ func _test_purchases_and_inventory() -> void:
 func _test_tactics_and_return() -> void:
 	_press(&"action_cancel")
 	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused, "Closing Skills must return to the paused main menu")
-	_check(game.main_menu.selected_index == 1, "Returning should retain the Skills menu selection")
+	_check(game.main_menu.selected_index == game.main_menu.entries.find("Skills"), "Returning should retain the Skills menu selection")
 	_press(&"menu_up")
 	_press(&"action_confirm")
 	_check(game.game_state == GameManager.GameState.TACTICS_EDITOR and paused, "Tactics editor should remain accessible")
@@ -246,6 +274,8 @@ func _test_tactics_and_return() -> void:
 	game.party[0].tactics[0].enabled = false
 	var result := TacticsEngine.evaluate(game.party[0], game.party[0].tactics, game.party, game.enemies, game.party[0], game.items)
 	_check(result.get("action") == "attack", "Unlocked tactics rows must be evaluated")
+	_press(&"action_cancel")
+	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused, "Closing tactics should return to the main menu")
 	_press(&"action_cancel")
 	_check(game.game_state == GameManager.GameState.NORMAL and not paused, "Closing tactics should resume play")
 	game._advance_stage()

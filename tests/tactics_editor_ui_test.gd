@@ -166,6 +166,12 @@ func _run() -> void:
 	for node in SkillGrid.core_nodes():
 		if node["effect"] == SkillGrid.Effect.TACTIC_SLOT:
 			game.party[0].stats.learned_skill_ids.append(node["id"])
+	game.party[0].stats.primary_job = &"knight"
+	game.party[0].stats.secondary_job = &"archer"
+	for slot in [1, 2]:
+		for node in game.party[0].stats._selected_job_nodes(slot):
+			if node["effect"] == SkillGrid.Effect.TACTIC_SLOT:
+				game.party[0].stats.learned_skill_ids.append(node["id"])
 	editor._refresh_display()
 	await process_frame
 	await process_frame
