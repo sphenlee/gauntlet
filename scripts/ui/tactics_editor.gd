@@ -15,6 +15,9 @@ var cursor_col: Column = Column.TOGGLE
 var editor_state: EditorState = EditorState.GRID
 var picker_index: int = 0
 var action_picker_choices: Array[Dictionary] = []
+var picker_categories: Array[Dictionary] = []
+var picker_options: Array = []
+var active_picker_tab: int = -1
 
 var grid_container: VBoxContainer
 var column_header: HBoxContainer
@@ -22,9 +25,13 @@ var header_label: Label
 var character_preview: MenuCharacterPreview
 var swap_hint_label: Label
 var picker_panel: PanelContainer
+var picker_tab_host: VBoxContainer
+var picker_tabs: GoTabView
 var picker_scroll: ScrollContainer
 var picker_list: VBoxContainer
 var picker_title: Label
+var picker_scrolls: Array[ScrollContainer] = []
+var picker_lists: Array[VBoxContainer] = []
 
 func setup(p_party: Array[PlayerCharacter]) -> void:
 	GoStyle.style_hud_panel(self, Color.TRANSPARENT, -1.0, -1.0, GoTheme.BOX_CARD)
@@ -61,13 +68,10 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	picker_title = GoStyle.label("", GoTheme.ROLE_SUBTITLE)
 	picker_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	picker_vbox.add_child(picker_title)
-	picker_scroll = ScrollContainer.new()
-	picker_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	picker_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	picker_scroll.resized.connect(_on_picker_resized)
-	picker_vbox.add_child(picker_scroll)
-	picker_list = GoStyle.column(2)
-	picker_scroll.add_child(picker_list)
+	picker_tab_host = VBoxContainer.new()
+	picker_tab_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker_tab_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	picker_vbox.add_child(picker_tab_host)
 	content.add_child(picker_panel)
 
 	# Column headers
@@ -198,23 +202,61 @@ func _update_cursor() -> void:
 			var label = inner.get_child(col_i) as Label
 			SelectionChevron.set_selected(label, row_i == cursor_row and col_i == cursor_col and editor_state == EditorState.GRID)
 
-func _open_picker(title: String, options: Array) -> void:
+func _open_picker(title: String, categories: Array[Dictionary], selected_option: Variant) -> void:
 	picker_panel.visible = true
 	picker_title.text = title
-	picker_index = 0
+	picker_categories = categories
+	active_picker_tab = -1
+	var names: Array[String] = []
+	var pages: Array[Control] = []
+	picker_scrolls.clear()
+	picker_lists.clear()
+	for category in picker_categories:
+		names.append(category["title"])
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.resized.connect(_on_picker_resized)
+		var list := GoStyle.column(2)
+		scroll.add_child(list)
+		picker_scrolls.append(scroll)
+		picker_lists.append(list)
+		pages.append(scroll)
+	var selected_tab := 0
+	for tab_index in range(picker_categories.size()):
+		if selected_option in picker_categories[tab_index]["options"]:
+			selected_tab = tab_index
+			break
+	for child in picker_tab_host.get_children():
+		picker_tab_host.remove_child(child)
+		child.free()
+	picker_tabs = GoTabView.make(names, pages, selected_tab)
+	picker_tabs.tab_changed.connect(_on_picker_tab_changed)
+	picker_tab_host.add_child(picker_tabs)
+	_on_picker_tab_changed(selected_tab)
 
+func _on_picker_tab_changed(tab_index: int) -> void:
+	if tab_index < 0 or tab_index >= picker_categories.size() or tab_index == active_picker_tab:
+		return
+	active_picker_tab = tab_index
+	picker_index = 0
+	picker_options = picker_categories[tab_index]["options"]
+	picker_scroll = picker_scrolls[tab_index]
+	picker_list = picker_lists[tab_index]
 	for child in picker_list.get_children():
 		picker_list.remove_child(child)
 		child.free()
-
-	for i in range(options.size()):
-		var label = GoStyle.label("")
+	for i in range(picker_options.size()):
+		var label := GoStyle.label("")
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		label.text = options[i]
+		if editor_state == EditorState.CONDITION_PICKER:
+			label.text = Tactic.condition_name(picker_options[i])
+		else:
+			var choice: Dictionary = picker_options[i]
+			label.text = _choice_text(choice["action"], choice["spell_id"], party[character_index].stats)
 		label.name = "Option" + str(i)
 		SelectionChevron.attach(label)
 		picker_list.add_child(label)
-
 	_update_picker_cursor()
 
 func _update_picker_cursor() -> void:
@@ -290,17 +332,12 @@ func _handle_grid_input(event: InputEvent) -> bool:
 					_refresh_display()
 				Column.CONDITION:
 					editor_state = EditorState.CONDITION_PICKER
-					var options: Array = []
-					for cond in Tactic.all_conditions():
-						options.append(Tactic.condition_name(cond))
-					_open_picker("Select Condition", options)
+					_open_picker("Select Condition", _condition_picker_categories(), party[character_index].tactics[cursor_row].condition)
 				Column.ACTION:
 					editor_state = EditorState.ACTION_PICKER
-					var options: Array = []
 					action_picker_choices = Tactic.action_choices(party[character_index].stats)
-					for choice in action_picker_choices:
-						options.append(_choice_text(choice["action"], choice["spell_id"], party[character_index].stats))
-					_open_picker("Select Action", options)
+					var tactic: Tactic = party[character_index].tactics[cursor_row]
+					_open_picker("Select Action", _action_picker_categories(), {"action": tactic.action, "spell_id": tactic.spell_id})
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		close_editor()
@@ -317,50 +354,117 @@ func _swap_row_down(row_index: int) -> void:
 	_refresh_display()
 
 func _handle_condition_picker_input(event: InputEvent) -> bool:
-	var conditions = Tactic.all_conditions()
 	if event.is_action_pressed("menu_up"):
-		picker_index = (picker_index - 1 + conditions.size()) % conditions.size()
+		picker_index = (picker_index - 1 + picker_options.size()) % picker_options.size()
 		_update_picker_cursor()
 		return true
 	elif event.is_action_pressed("menu_down"):
-		picker_index = (picker_index + 1) % conditions.size()
+		picker_index = (picker_index + 1) % picker_options.size()
 		_update_picker_cursor()
 		return true
 	elif event.is_action_pressed("action_confirm"):
 		var tactics = party[character_index].tactics
 		if cursor_row < tactics.size():
-			tactics[cursor_row].condition = conditions[picker_index]
+			tactics[cursor_row].condition = picker_options[picker_index]
 			# Auto-enable when setting a condition
-			if conditions[picker_index] != Tactic.Condition.NONE:
+			if picker_options[picker_index] != Tactic.Condition.NONE:
 				tactics[cursor_row].enabled = true
 		_close_picker()
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		_close_picker()
 		return true
+	elif event.is_action_pressed("menu_left"):
+		_switch_picker_tab(-1)
+		return true
+	elif event.is_action_pressed("menu_right"):
+		_switch_picker_tab(1)
+		return true
 	return false
 
 func _handle_action_picker_input(event: InputEvent) -> bool:
-	var actions := action_picker_choices
 	if event.is_action_pressed("menu_up"):
-		picker_index = (picker_index - 1 + actions.size()) % actions.size()
+		picker_index = (picker_index - 1 + picker_options.size()) % picker_options.size()
 		_update_picker_cursor()
 		return true
 	elif event.is_action_pressed("menu_down"):
-		picker_index = (picker_index + 1) % actions.size()
+		picker_index = (picker_index + 1) % picker_options.size()
 		_update_picker_cursor()
 		return true
 	elif event.is_action_pressed("action_confirm"):
 		var tactics = party[character_index].tactics
 		if cursor_row < tactics.size():
-			tactics[cursor_row].action = actions[picker_index]["action"]
-			tactics[cursor_row].spell_id = actions[picker_index]["spell_id"]
+			tactics[cursor_row].action = picker_options[picker_index]["action"]
+			tactics[cursor_row].spell_id = picker_options[picker_index]["spell_id"]
 		_close_picker()
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		_close_picker()
 		return true
+	elif event.is_action_pressed("menu_left"):
+		_switch_picker_tab(-1)
+		return true
+	elif event.is_action_pressed("menu_right"):
+		_switch_picker_tab(1)
+		return true
 	return false
+
+func _switch_picker_tab(direction: int) -> void:
+	if picker_categories.size() < 2:
+		return
+	var tab_count := picker_categories.size()
+	var next_tab := (picker_tabs.current() + direction + tab_count) % tab_count
+	picker_tabs.set_tab(next_tab)
+
+func _condition_picker_categories() -> Array[Dictionary]:
+	var none_and_ally: Array = []
+	var enemy: Array = []
+	var elements: Array = []
+	for condition in Tactic.all_conditions():
+		if condition == Tactic.Condition.NONE or Tactic.condition_is_ally(condition):
+			none_and_ally.append(condition)
+		elif Tactic.WEAKNESS_ELEMENTS.has(condition) or Tactic.VULNERABLE_ELEMENTS.has(condition):
+			elements.append(condition)
+		else:
+			enemy.append(condition)
+	var categories: Array[Dictionary] = []
+	if not none_and_ally.is_empty():
+		categories.append({"title": "None / Ally", "options": none_and_ally})
+	if not enemy.is_empty():
+		categories.append({"title": "Enemy", "options": enemy})
+	if not elements.is_empty():
+		categories.append({"title": "Elements", "options": elements})
+	return categories
+
+func _action_picker_categories() -> Array[Dictionary]:
+	var basic: Array[Dictionary] = []
+	var spells_by_school: Dictionary = {
+		&"red_mage": [],
+		&"blue_mage": [],
+		&"green_mage": [],
+		&"arcane": [],
+	}
+	var techniques: Array[Dictionary] = []
+	for choice in action_picker_choices:
+		match choice["action"]:
+			Tactic.Action.SPELL:
+				var school: StringName = SpellBook.definition(choice["spell_id"])["school"]
+				if spells_by_school.has(school):
+					spells_by_school[school].append(choice)
+			Tactic.Action.TECHNIQUE:
+				techniques.append(choice)
+			_:
+				basic.append(choice)
+
+	var categories: Array[Dictionary] = [{"title": "Basic", "options": basic}]
+	for school in [&"red_mage", &"blue_mage", &"green_mage", &"arcane"]:
+		var spells: Array = spells_by_school[school]
+		if not spells.is_empty():
+			var title := "Arcane Magic" if school == &"arcane" else "%s Magic" % String(school).replace("_mage", "").capitalize()
+			categories.append({"title": title, "options": spells})
+	if not techniques.is_empty():
+		categories.append({"title": "Techniques", "options": techniques})
+	return categories
 
 func _action_text(tactic: Tactic, stats: CharacterStats) -> String:
 	return _choice_text(tactic.action, tactic.spell_id, stats)

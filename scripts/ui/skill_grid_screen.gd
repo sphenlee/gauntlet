@@ -247,8 +247,8 @@ func _open_job_picker_if_available() -> void:
 func _refresh() -> void:
 	var character := party[character_index]
 	var stats := character.stats
-	var primary_name: String = "None" if stats.primary_job == &"" else SkillGrid.job_definition(stats.primary_job)["name"]
-	var secondary_name: String = "None" if stats.secondary_job == &"" else SkillGrid.job_definition(stats.secondary_job)["name"]
+	var primary_name := SkillGrid.job_name(stats.primary_job)
+	var secondary_name := SkillGrid.job_name(stats.secondary_job)
 	header.text = "Skills: %s" % stats.character_name
 	subheading.text = "SP %d  |  Jobs: %s / %s" % [stats.skill_points, primary_name, secondary_name]
 	character_preview.show_character(character)

@@ -202,19 +202,19 @@ magic-strength nodes, but no Red/Green/Blue infusion bonus.
 
 ## Infusion acquisition and inventory
 
-- Normal enemy: 5% chance of one infusion on defeat. Roll once per enemy,
+- Normal enemy: 20% chance of one infusion on defeat. Roll once per enemy,
   independent of who lands the killing blow.
 - Boss: one guaranteed infusion on defeat, instead of the normal enemy drop
-  roll. Implement this when boss encounters are added.
-- For both, choose uniformly from the 12 currently listed types: Strength,
-  Red/Green/Blue Magic, the six elements, Light and Dark. Do not silently
-  exclude an infusion because the party cannot currently use it.
+  roll.
+- For both, provisional chances conditional on a drop are 12% each for
+  Strength and Red/Green/Blue Magic, 8% each for the six elements, and 2% each
+  for Light and Dark. Do not exclude an infusion because the party cannot use it.
 - Drops enter the shared party inventory automatically. Equipping consumes one
   inventory copy; removing it returns one. Replacing an occupied slot returns
   the old infusion and equips the new one in the same operation. Duplicate
   non-power infusions are allowed but have no additional effect.
 - Starting inventory contains no infusions. Use deterministic random seeds in
-  tests; playtest drop frequency before adjusting rates or adding rarity.
+  tests; playtest drop frequency and rarity before adjusting these weights.
 
 ## Initial affinity examples
 

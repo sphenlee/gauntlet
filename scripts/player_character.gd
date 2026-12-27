@@ -86,9 +86,21 @@ func _update_visual_animation() -> void:
 		return
 	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	var moving := horizontal_velocity.length_squared() > 0.01
-	if moving:
+	if state == State.CHARGING and is_instance_valid(charge_target):
+		var target_direction := charge_target.global_position - global_position
+		if Vector2(target_direction.x, target_direction.z).length_squared() > 0.01:
+			var target_angle := atan2(target_direction.x, target_direction.z)
+			rotation.y = lerp_angle(rotation.y, target_angle, 0.15)
+	elif moving:
 		var target_angle := atan2(horizontal_velocity.x, horizontal_velocity.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, 0.15)
+	if state == State.CHARGING and charge_action.begins_with("magic:"):
+		var clip := &"Spellcasting"
+		animation_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		if animation_player.current_animation != clip or not animation_player.is_playing():
+			animation_player.speed_scale = 1.0
+			animation_player.play(clip)
+		return
 	var clip := &"Walking_A" if moving else &"Idle"
 	if animation_player.current_animation != clip or not animation_player.is_playing():
 		animation_player.speed_scale = 1.0
@@ -111,6 +123,7 @@ func _play_action_animation(action: String) -> void:
 	var clip := &"1H_Melee_Attack_Chop"
 	if action.begins_with("magic:"):
 		clip = &"Spellcast_Shoot"
+		animation_player.get_animation(clip).loop_mode = Animation.LOOP_NONE
 	elif action.begins_with("item:"):
 		clip = &"Use_Item"
 	animation_player.speed_scale = animation_player.get_animation(clip).length / acting_duration
@@ -244,7 +257,7 @@ func _execute_action() -> void:
 		if charge_target.has_method("take_hit"):
 			if charge_target is Enemy:
 				var enemy := charge_target as Enemy
-				var dealt: int = enemy.take_hit(damage, [], stats.roll_critical_hit())
+				var dealt: int = enemy.take_hit(damage, stats.weapon_elements(), stats.roll_critical_hit())
 				if dealt > 0:
 					stats.current_mp = mini(stats.max_mp, stats.current_mp + MP_PER_DAMAGING_ATTACK)
 					if enemy.state == Enemy.State.DEAD:
@@ -300,7 +313,7 @@ func _execute_technique(technique: Dictionary) -> void:
 	for enemy in targets:
 		var damage := maxi(1, int(_calculate_damage() * float(technique["power"])))
 		var defense_factor := 0.5 if technique["id"] == &"piercing_shot" else 1.0
-		var dealt := enemy.take_hit(damage, [], stats.roll_critical_hit(), defense_factor)
+		var dealt := enemy.take_hit(damage, stats.weapon_elements(), stats.roll_critical_hit(), defense_factor)
 		if dealt <= 0:
 			continue
 		if enemy.state == Enemy.State.DEAD:
@@ -327,7 +340,8 @@ func _execute_spell(spell: Dictionary) -> void:
 					targets.append(candidate)
 		else:
 			targets.append(charge_target as Enemy)
-		var power: float = (2.0 * stats.get_magic_power() + 1.5 * stats.level) * spell["power"]
+		var effective_magic := stats.get_magic_power(spell["school"])
+		var power: float = (2.0 * effective_magic + 1.5 * stats.level) * spell["power"] * stats.infusion_spell_power_multiplier(spell)
 		var elements: Array[StringName] = []
 		if spell["element"] != &"":
 			elements.append(spell["element"])

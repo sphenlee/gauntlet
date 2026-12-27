@@ -35,12 +35,12 @@ func _run() -> void:
 	var first := game.main_menu.list.get_child(0) as Label
 	var second := game.main_menu.list.get_child(1) as Label
 	var first_width := first.size.x
-	_check(first.text == "Tactics" and second.text == "Skills" and _selected(first), "Main menu should show an independent chevron without changing text")
+	_check(first.text == "Party" and second.text == "Tactics" and _selected(first), "Main menu should show an independent chevron without changing text")
 	_check(_indicator_fits(first), "Chevron should be laid out inside the reserved space")
 	_press(game.main_menu, &"menu_down")
 	await process_frame
 	await process_frame
-	_check(first.text == "Tactics" and second.text == "Skills" and not _selected(first) and _selected(second), "Main menu chevron should follow selection")
+	_check(first.text == "Party" and second.text == "Tactics" and not _selected(first) and _selected(second), "Main menu chevron should follow selection")
 	_check(is_equal_approx(first.size.x, first_width), "Main menu width should not change when moving selection")
 
 	game.main_menu.close_menu()

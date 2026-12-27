@@ -32,11 +32,14 @@ the previous checkpoint is retained.
 
 JSON keys and IDs are case-sensitive. Each file contains:
 
-- `version`: format version; currently `3`. Versions 1 and 2 are migrated on load.
+- `version`: format version; currently `5`. Versions 1–4 are migrated on load.
 - `arena`: positive arena number.
 - `leader`: `hero`, `warrior`, or `mage`; the leader must have positive HP.
 - `characters`: exactly three entries, in `hero`, `warrior`, `mage` order.
 - `items`: current counts for `potion`, `hi_potion`, and `revive`.
+- `infusions`: shared inventory counts keyed by infusion ID. Tier 1 uses the
+  original ID (such as `fire`); upgraded tiers use `_t2` or `_t3` (such as
+  `fire_t2`). Counts default to zero when missing.
 
 Except for `mp_regen_progress`, numeric character fields and the arena number
 must be whole numbers no greater than 1,000,000. Level, arena, and base
@@ -62,6 +65,8 @@ Each character entry contains:
   A primary job requires level 5; a different secondary requires level 20.
   The primary job determines the weapon. Each mage job adds 5 MAG; the bonus is
   derived from the job, not included in `base_stats.magic`.
+- `equipped_infusions`: infusion IDs in weapon-slot order, including empty
+  strings for empty slots. Tier 2 and 3 use the same suffixes as the inventory.
 - `learned_nodes`: an array of unique skill-node IDs. IDs and their effects
   are defined in [skill_grid.gd](../resources/skill_grid.gd). Core IDs include
   `hp_1`, `str_1`, `tactic_1`, and `potion_capacity`. Job IDs use
@@ -100,6 +105,6 @@ separate save fields. Item counts must not exceed the derived maximum.
 For version 1 saves lacking MAG fields, MAG is reconstructed from the
 character's starting MAG and default growth for its saved level. Reconstructed
 MAG is capped at 1,000,000. For versions 1 and 2, retired grid nodes are removed
-and their original SP costs refunded; subsequent checkpoints use version 3.
-The game validates all fields before changing live state. Future magic and
-infusion inventory features will extend this versioned format when implemented.
+and their original SP costs refunded; subsequent checkpoints use version 5.
+The game validates all fields before changing live state. Older saves preserve
+their base-tier infusions and start with no upgraded infusions.

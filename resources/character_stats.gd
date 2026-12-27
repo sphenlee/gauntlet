@@ -32,6 +32,7 @@ enum JobResult { OK, UNKNOWN_JOB, INVALID_SLOT, LEVEL_TOO_LOW, PRIMARY_REQUIRED,
 @export var weapon_name: String = "Dagger"
 @export var weapon_pow: int = 5
 @export var weapon_range: float = 2.5
+@export var equipped_infusions: Array[StringName] = []
 
 # Stat growth per level (set per character)
 @export var growth_hp: int = 10
@@ -67,7 +68,42 @@ func get_weapon_power() -> int:
 		for node in _selected_job_nodes(slot):
 			if node["effect"] == SkillGrid.Effect.WEAPON_POWER and node["id"] in learned_skill_ids:
 				bonus_percent += node["amount"]
-	return int(floor(weapon_pow * (1.0 + bonus_percent / 100.0)))
+	bonus_percent += infusion_power_bonus(&"strength")
+	for element in InfusionInventory.ELEMENTS:
+		bonus_percent += maxi(0, highest_infusion_tier(element) - 1) * 5
+	return int(floor(float(weapon_pow * (100 + bonus_percent)) / 100.0))
+
+func weapon_elements() -> Array[StringName]:
+	var elements: Array[StringName] = []
+	for id in equipped_infusions:
+		var base := InfusionInventory.base_id(id)
+		var element: StringName = InfusionInventory.DEFINITIONS.get(base, {}).get("element", &"")
+		if element != &"" and element not in elements:
+			elements.append(element)
+	return elements
+
+func infusion_count(id: StringName) -> int:
+	return equipped_infusions.count(id)
+
+func highest_infusion_tier(base: StringName) -> int:
+	var highest := 0
+	for id in equipped_infusions:
+		if InfusionInventory.base_id(id) == base:
+			highest = maxi(highest, InfusionInventory.tier_of(id))
+	return highest
+
+func infusion_power_bonus(base: StringName) -> int:
+	var bonus := 0
+	for id in equipped_infusions:
+		if InfusionInventory.base_id(id) == base:
+			bonus += InfusionInventory.tier_of(id) * 10
+	return bonus
+
+func infusion_spell_power_multiplier(spell: Dictionary) -> float:
+	var base: StringName = spell.get("infusion", &"")
+	if base not in [&"light", &"dark"]:
+		return 1.0
+	return 1.0 + maxi(0, highest_infusion_tier(base) - 1) * 0.1
 
 func infusion_slot_count() -> int:
 	var count := 2 if primary_job != &"" else 1
@@ -77,6 +113,53 @@ func infusion_slot_count() -> int:
 				count += node["amount"]
 	return mini(count, 5)
 
+func equip_infusion(slot_index: int, id: StringName) -> bool:
+	if slot_index < 0 or slot_index >= infusion_slot_count():
+		return false
+	while equipped_infusions.size() < infusion_slot_count():
+		equipped_infusions.append(&"")
+	if id != &"" and InfusionInventory.tier_of(id) == 0:
+		return false
+	equipped_infusions[slot_index] = id
+	return true
+
+func unequip_infusion(slot_index: int) -> StringName:
+	if slot_index < 0 or slot_index >= equipped_infusions.size():
+		return &""
+	var id: StringName = equipped_infusions[slot_index]
+	equipped_infusions[slot_index] = &""
+	return id
+
+func equip_infusion_from_inventory(slot_index: int, id: StringName, inventory: InfusionInventory) -> bool:
+	if not inventory.remove(id):
+		return false
+	while equipped_infusions.size() < infusion_slot_count():
+		equipped_infusions.append(&"")
+	var old: StringName = equipped_infusions[slot_index] if slot_index >= 0 and slot_index < equipped_infusions.size() else &""
+	if not equip_infusion(slot_index, id):
+		inventory.add(id)
+		return false
+	if old != &"":
+		inventory.add(old)
+	return true
+
+func unequip_infusion_to_inventory(slot_index: int, inventory: InfusionInventory) -> bool:
+	var id := unequip_infusion(slot_index)
+	if id == &"":
+		return false
+	inventory.add(id)
+	return true
+
+func has_infusion(id: StringName) -> bool:
+	return highest_infusion_tier(id) > 0
+
+func clear_empty_infusion_slots() -> void:
+	var trimmed: Array[StringName] = []
+	for id in equipped_infusions:
+		if id != &"":
+			trimmed.append(id)
+	equipped_infusions = trimmed
+
 func magic_strength_bonus() -> int:
 	var bonus_percent := 0
 	for slot in [1, 2]:
@@ -85,13 +168,24 @@ func magic_strength_bonus() -> int:
 				bonus_percent += node["amount"]
 	return bonus_percent
 
-func get_magic_power() -> float:
+func get_magic_power(school: StringName = &"") -> float:
 	var base := magic
 	for slot in [1, 2]:
 		var job := _selected_job(slot)
 		if job != &"":
 			base += int(SkillGrid.job_definition(job)["magic"])
-	return base * (1.0 + magic_strength_bonus() / 100.0)
+	var bonus_percent := magic_strength_bonus()
+	var infusion_id := &""
+	match school:
+		&"red_mage": infusion_id = &"red"
+		&"green_mage": infusion_id = &"green"
+		&"blue_mage": infusion_id = &"blue"
+		&"red": infusion_id = &"red"
+		&"green": infusion_id = &"green"
+		&"blue": infusion_id = &"blue"
+	if infusion_id != &"":
+		bonus_percent += infusion_power_bonus(infusion_id)
+	return base * (1.0 + bonus_percent / 100.0)
 
 func exp_to_next_level() -> int:
 	return int(50.0 * pow(level, 1.5))
@@ -230,11 +324,17 @@ func select_job(slot: int, job_id: StringName) -> JobResult:
 			return JobResult.SLOT_FILLED
 		if level < 5:
 			return JobResult.LEVEL_TOO_LOW
+		var preserved: Array[StringName] = []
+		for id in equipped_infusions:
+			preserved.append(id)
 		primary_job = job_id
 		var definition := SkillGrid.job_definition(job_id)
 		weapon_name = definition["weapon"]
 		weapon_pow = definition["pow"]
 		weapon_range = definition["range"]
+		equipped_infusions.clear()
+		for index in range(infusion_slot_count()):
+			equipped_infusions.append(preserved[index] if index < preserved.size() else &"")
 	else:
 		if secondary_job != &"":
 			return JobResult.SLOT_FILLED

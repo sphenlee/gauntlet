@@ -144,11 +144,15 @@ func _test_action_picker(caster: PlayerCharacter) -> void:
 	caster.stats.learned_skill_ids.append(&"1_red_mage_spell_pyre")
 	caster.stats.current_mp = 0
 	_input(editor, &"action_confirm")
-	var last := editor.picker_list.get_child_count() - 1
-	_check(last == Tactic.all_actions().size() and editor.picker_list.get_child(last).text.contains("Pyre"), "Learned spells should appear even with insufficient MP")
+	_check(editor.picker_list.get_child_count() == Tactic.all_actions().size(), "Learned spells should not be mixed into the basic actions tab")
+	_input(editor, &"menu_right")
+	_check(editor.picker_tabs.tab_bar.get_tab_title(editor.picker_tabs.current()) == "Red Magic" and editor.picker_list.get_child(0).text.contains("Pyre"), "Learned spells should appear in the matching school tab even with insufficient MP")
 	_input(editor, &"menu_up")
 	_input(editor, &"action_confirm")
 	_check(caster.tactics[0].action == Tactic.Action.SPELL and caster.tactics[0].spell_id == &"pyre", "Selecting the displayed learned spell should configure that spell")
+	_input(editor, &"action_confirm")
+	_check(editor.picker_tabs.tab_bar.get_tab_title(editor.picker_tabs.current()) == "Red Magic" and editor.picker_options[editor.picker_index]["spell_id"] == &"pyre", "Reopening the picker should select the tactic's current spell")
+	_input(editor, &"action_cancel")
 	_input(editor, &"tactics_prev_char")
 	_input(editor, &"action_confirm")
 	_check(editor.picker_list.get_child_count() == Tactic.all_actions().size(), "The picker should use the current character's learned spells")

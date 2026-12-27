@@ -85,7 +85,8 @@ func _run() -> void:
 	_check(game.skill_grid.header.text == "Skills: Warrior", "Skills heading should follow character switching")
 	_check_preview(game.skill_grid.character_preview, game.party[1])
 	_press(&"action_cancel")
-	_press(&"menu_down")
+	_press(&"menu_up")
+	_press(&"menu_up")
 	_press(&"action_confirm")
 	await process_frame
 	await process_frame

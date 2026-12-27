@@ -5,8 +5,9 @@ signal menu_closed
 signal tactics_opened
 signal skills_opened
 signal party_opened
+signal infusions_opened
 
-var entries: Array[String] = ["Party", "Tactics", "Skills"]
+var entries: Array[String] = ["Party", "Tactics", "Skills", "Infusions"]
 var selected_index: int = 0
 var is_open: bool = false
 var list: VBoxContainer
@@ -101,7 +102,7 @@ func _build_party_summaries() -> void:
 		var leader_space := Control.new()
 		leader_space.custom_minimum_size = Vector2(icon_size, icon_size)
 		header.add_child(leader_space)
-		var leader_icon := GoUi.icons().node(GoIconSet.STAR, icon_size)
+		var leader_icon := GoUi.icons().node(GoIconSet.PLAY, icon_size)
 		leader_icon.name = "LeaderIcon"
 		leader_space.add_child(leader_icon)
 
@@ -114,6 +115,10 @@ func _build_party_summaries() -> void:
 		level_sp_label.name = "LevelSPLabel"
 		header.add_child(level_sp_label)
 
+		var jobs_label := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
+		jobs_label.name = "JobsLabel"
+		card_content.add_child(jobs_label)
+
 		var hp_row := _make_progress_row("HPLabel", "HPBar")
 		card_content.add_child(hp_row["row"])
 		var mp_row := _make_progress_row("MPLabel", "MPBar")
@@ -125,6 +130,7 @@ func _build_party_summaries() -> void:
 			"name": name_label,
 			"leader_icon": leader_icon,
 			"level_sp": level_sp_label,
+			"jobs": jobs_label,
 			"hp_label": hp_row["label"],
 			"hp_bar": hp_row["bar"],
 			"mp_label": mp_row["label"],
@@ -169,6 +175,7 @@ func _update_party_summaries() -> void:
 		var name_label := summary["name"] as Label
 		var leader_icon := summary["leader_icon"] as Control
 		var level_sp_label := summary["level_sp"] as Label
+		var jobs_label := summary["jobs"] as Label
 		var hp_label := summary["hp_label"] as Label
 		var hp_bar := summary["hp_bar"] as GoBar
 		var mp_label := summary["mp_label"] as Label
@@ -179,6 +186,7 @@ func _update_party_summaries() -> void:
 		name_label.text = stats.character_name
 		leader_icon.visible = character.is_leader
 		level_sp_label.text = "Lv %d  |  SP %d" % [stats.level, stats.skill_points]
+		jobs_label.text = "Jobs: %s / %s" % [SkillGrid.job_name(stats.primary_job), SkillGrid.job_name(stats.secondary_job)]
 		hp_label.text = "HP %d/%d" % [stats.current_hp, stats.max_hp]
 		hp_bar.set_values(stats.current_hp, maxf(1.0, stats.max_hp), false)
 		mp_label.text = "MP %d/%d" % [stats.current_mp, stats.max_mp]
@@ -229,6 +237,8 @@ func handle_input(event: InputEvent) -> bool:
 				skills_opened.emit()
 			"Party":
 				party_opened.emit()
+			"Infusions":
+				infusions_opened.emit()
 		return true
 	elif event.is_action_pressed("action_cancel"):
 		close_menu()

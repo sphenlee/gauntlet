@@ -1,7 +1,7 @@
 class_name GameManager
 extends Node3D
 
-enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR, SKILL_GRID, SAVE_PICKER, PARTY_SCREEN }
+enum GameState { NORMAL, COMMAND_MENU, TARGET_SELECT, PARTY_TARGET_SELECT, MAIN_MENU, TACTICS_EDITOR, SKILL_GRID, SAVE_PICKER, PARTY_SCREEN, INFUSION_SCREEN }
 
 const PARTY_MODELS := {
 	"Hero": preload("res://addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb"),
@@ -51,7 +51,6 @@ var command_menu: CommandMenu
 var character_info: CharacterInfoPanel
 var item_stock: HBoxContainer
 var item_slots: Dictionary = {}
-var item_stock_counts: Dictionary = {}
 var enemy_info: EnemyInfoPanel
 var stage_label: Label
 var game_over_label: Label
@@ -62,7 +61,12 @@ var main_menu: MainMenu
 var tactics_editor: TacticsEditor
 var skill_grid: SkillGridScreen
 var party_screen: PartyScreen
+var infusion_screen: InfusionScreen
 var save_picker: SaveSlotPicker
+var infusion_inventory := InfusionInventory.new()
+var infusion_notice: GoNotice
+var infusion_notice_timer: Timer
+var infusion_notice_queue: Array[StringName] = []
 var save_notice: Label
 var save_confirmation: Label
 var save_confirmation_tween: Tween
@@ -80,6 +84,7 @@ var command_cursor_tween: Tween
 
 const COMMAND_CURSOR_OFFSET := Vector3(0, 2.8, 0)
 const COMMAND_CURSOR_TWEEN_DURATION := 0.18
+const INFUSION_NOTICE_DURATION := 3.0
 
 # Item inventory
 var items: Dictionary = {
@@ -264,6 +269,24 @@ func _build_ui() -> void:
 	canvas.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(canvas)
 
+	var notice_anchor := GoHudAnchor.new()
+	notice_anchor.name = "InfusionNoticeAnchor"
+	notice_anchor.spot = GoHudAnchor.Spot.TOP_CENTER
+	notice_anchor.reserve_space = false
+	notice_anchor.avoid_peers = true
+	notice_anchor.keyboard_focus = false
+	notice_anchor.process_mode = Node.PROCESS_MODE_PAUSABLE
+	canvas.add_child(notice_anchor)
+	infusion_notice = GoNotice.new()
+	infusion_notice.name = "InfusionNotice"
+	infusion_notice.alpha = 0.95
+	notice_anchor.add_child(infusion_notice)
+	infusion_notice_timer = Timer.new()
+	infusion_notice_timer.one_shot = true
+	infusion_notice_timer.wait_time = INFUSION_NOTICE_DURATION
+	infusion_notice_timer.timeout.connect(_show_next_infusion_notice)
+	infusion_notice.add_child(infusion_notice_timer)
+
 	# Command menu (bottom left)
 	command_menu = CommandMenu.new()
 	command_menu.anchor_left = 0.0
@@ -303,22 +326,12 @@ func _build_ui() -> void:
 	item_stock.name = "ItemStock"
 	item_panel.add_child(item_stock)
 	for item_id in items:
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 0)
-		item_stock.add_child(cell)
 		var slot := GoSlot.new()
 		slot.name = item_id
 		slot.icon_name = ITEM_ICONS[item_id]
-		# GoSlot's built-in badge shows one number; the label below shows current/max.
-		slot.quantity = GoSlot.NONE
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(slot)
+		item_stock.add_child(slot)
 		item_slots[item_id] = slot
-		var count := GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
-		count.name = "Count"
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(count)
-		item_stock_counts[item_id] = count
 	_update_item_stock()
 
 	character_info = CharacterInfoPanel.new()
@@ -378,6 +391,7 @@ func _build_ui() -> void:
 	main_menu.tactics_opened.connect(_on_tactics_opened)
 	main_menu.skills_opened.connect(_on_skills_opened)
 	main_menu.party_opened.connect(_on_party_opened)
+	main_menu.infusions_opened.connect(_on_infusions_opened)
 	canvas.add_child(main_menu)
 	main_menu.setup(party)
 
@@ -413,6 +427,15 @@ func _build_ui() -> void:
 	party_screen.screen_closed.connect(_on_party_screen_closed)
 	canvas.add_child(party_screen)
 	party_screen.setup(party)
+
+	infusion_screen = InfusionScreen.new()
+	infusion_screen.anchor_left = 0.05
+	infusion_screen.anchor_top = 0.05
+	infusion_screen.anchor_right = 0.95
+	infusion_screen.anchor_bottom = 0.95
+	infusion_screen.screen_closed.connect(_on_infusion_screen_closed)
+	canvas.add_child(infusion_screen)
+	infusion_screen.setup(party, infusion_inventory)
 
 	save_notice = GoStyle.label("", GoTheme.ROLE_BODY, GoUi.color(GoTheme.DANGER))
 	save_notice.anchor_left = 0.2
@@ -658,14 +681,12 @@ func _update_item_stock() -> void:
 	for item_id in items:
 		var item: Dictionary = items[item_id]
 		var slot := item_slots[item_id] as GoSlot
-		var count := item_stock_counts[item_id] as Label
-		var text := "%d/%d" % [item["count"], item["max"]]
-		var empty: bool = item["count"] <= 0
-		if count.text != text or slot.disabled != empty:
-			count.text = text
-			slot.tooltip_text = "%s %s" % [item["name"], text]
+		var count: int = item["count"]
+		var empty := count <= 0
+		if slot.quantity != count or slot.disabled != empty or slot.tooltip_text != item["name"]:
+			slot.tooltip_text = item["name"]
 			slot.disabled = empty
-			slot.refresh()
+			slot.quantity = count
 
 func _input(event: InputEvent) -> void:
 	if is_game_over:
@@ -703,6 +724,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		GameState.PARTY_SCREEN:
 			if party_screen.handle_input(event):
+				return
+		GameState.INFUSION_SCREEN:
+			if infusion_screen.handle_input(event):
 				get_viewport().set_input_as_handled()
 		GameState.SAVE_PICKER:
 			if save_picker.handle_input(event):
@@ -720,7 +744,7 @@ func _set_game_state(new_state: GameState) -> void:
 			command_cursor_tween.kill()
 		command_cursor.visible = false
 	# Pause while any menu is open
-	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible or skill_grid.visible or party_screen.visible or save_picker.visible
+	get_tree().paused = command_menu.is_open or main_menu.is_open or tactics_editor.visible or skill_grid.visible or party_screen.visible or infusion_screen.visible or save_picker.visible
 	camera_controller.process_mode = Node.PROCESS_MODE_ALWAYS if command_menu.is_open else Node.PROCESS_MODE_PAUSABLE
 
 func _on_save_slot_chosen(slot: int) -> void:
@@ -735,6 +759,9 @@ func _on_save_slot_chosen(slot: int) -> void:
 	_set_game_state(GameState.NORMAL)
 
 func _restore_checkpoint(checkpoint: Dictionary) -> void:
+	infusion_notice_queue.clear()
+	infusion_notice_timer.stop()
+	infusion_notice.hide()
 	current_stage = checkpoint["arena"]
 	for index in range(party.size()):
 		var member := party[index]
@@ -749,6 +776,9 @@ func _restore_checkpoint(checkpoint: Dictionary) -> void:
 	_refresh_item_capacities()
 	for item_id in items:
 		items[item_id]["count"] = checkpoint["items"][item_id]
+	infusion_inventory.clear()
+	for id in InfusionInventory.all_ids():
+		infusion_inventory.counts[id] = int(checkpoint.get("infusions", {}).get(String(id), 0))
 	_update_stage_display()
 	_update_item_stock()
 	_clear_enemies()
@@ -758,7 +788,7 @@ func _restore_checkpoint(checkpoint: Dictionary) -> void:
 func _save_checkpoint() -> void:
 	if active_save_slot == 0:
 		return
-	var data := saves.capture(current_stage, party_leader_index, party, items)
+	var data := saves.capture(current_stage, party_leader_index, party, items, infusion_inventory)
 	var result := saves.write_slot(active_save_slot, data)
 	if not result["ok"]:
 		_hide_save_confirmation()
@@ -1106,7 +1136,8 @@ func _on_action_selected(action: String) -> void:
 		var actor = party[command_actor_index]
 		var schools: Array[Dictionary] = []
 		for school in SpellBook.available_schools(actor.stats):
-			schools.append({"id": String(school), "name": SkillGrid.job_definition(school)["name"], "kind": "school"})
+			var name: String = "Arcane" if school == &"arcane" else SkillGrid.job_definition(school)["name"]
+			schools.append({"id": String(school), "name": name, "kind": "school"})
 		command_menu.open_submenu(schools)
 	elif action == "techniques":
 		var actor := party[command_actor_index]
@@ -1125,12 +1156,11 @@ func _on_magic_school_selected(school_id: String) -> void:
 	for spell in SpellBook.SPELLS:
 		if spell["school"] != StringName(school_id):
 			continue
-		if not SpellBook.is_learned(actor.stats, spell["id"]):
-			continue
+		var learned: bool = SpellBook.is_learned(actor.stats, spell["id"])
 		var affordable: bool = actor.stats.current_mp >= spell["mp_cost"]
 		spells.append({
 			"id": String(spell["id"]), "name": spell["name"],
-			"mp_cost": spell["mp_cost"], "disabled": not affordable,
+			"mp_cost": spell["mp_cost"], "disabled": not learned or not affordable,
 		})
 	command_menu.open_submenu(spells)
 
@@ -1216,6 +1246,16 @@ func _on_party_screen_closed() -> void:
 	main_menu.open_menu(false)
 	_set_game_state(GameState.MAIN_MENU)
 
+func _on_infusions_opened() -> void:
+	main_menu.is_open = false
+	main_menu.visible = false
+	infusion_screen.open_screen(party_leader_index)
+	_set_game_state(GameState.INFUSION_SCREEN)
+
+func _on_infusion_screen_closed() -> void:
+	main_menu.open_menu(false)
+	_set_game_state(GameState.MAIN_MENU)
+
 func _on_skill_learned(character: PlayerCharacter) -> void:
 	character.ensure_tactic_slots()
 	_refresh_item_capacities()
@@ -1283,11 +1323,33 @@ func _spawn_arc(from_node: Node3D, to_node: Node3D, color: Color) -> void:
 	arc.setup(from_node, to_node, color)
 
 func _on_enemy_died(enemy: Enemy) -> void:
+	var infusion_id := infusion_inventory.boss_reward() if enemy.is_boss else infusion_inventory.enemy_drop()
+	if infusion_id != &"":
+		infusion_notice_queue.append(infusion_id)
+		if infusion_notice_timer.is_stopped():
+			_show_next_infusion_notice()
 	# Check if all enemies are dead
 	var alive = _get_alive_enemies()
 	if alive.is_empty():
 		# The final attack awards EXP and MP after the death signal returns.
 		_open_portal_and_save.call_deferred(current_stage)
+
+func _show_next_infusion_notice() -> void:
+	if infusion_notice_queue.is_empty():
+		infusion_notice.hide()
+		return
+	var id: StringName = infusion_notice_queue.pop_front()
+	var base := InfusionInventory.base_id(id)
+	var content := GoStyle.row(GoUi.metric(GoTheme.GAP_SMALL))
+	content.name = "InfusionNoticeContent"
+	var icon_color := GoUi.color(InfusionScreen.INFUSION_COLORS.get(base, GoTheme.TEXT))
+	var icon := GoUi.icons().node(InfusionScreen.INFUSION_ICONS[base], GoUi.metric(GoTheme.ICON_SIZE), icon_color)
+	content.add_child(icon)
+	var message := GoStyle.one_line(GoStyle.label("%s acquired" % infusion_inventory.name_for(id), GoTheme.ROLE_BODY))
+	message.name = "Message"
+	content.add_child(message)
+	infusion_notice.set_content(content)
+	infusion_notice_timer.start()
 
 func _open_portal_and_save(stage: int) -> void:
 	if stage != current_stage or arena.portal_active or not _get_alive_enemies().is_empty():

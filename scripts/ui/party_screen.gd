@@ -10,7 +10,9 @@ var character_preview: MenuCharacterPreview
 var level_sp: Label
 var jobs: Label
 var weapon: Label
+var weapon_affinities: HBoxContainer
 var stats_readout: Label
+var scale_label: Label
 var radar: GoRadar
 var bars: Dictionary = {}
 
@@ -69,6 +71,8 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	equipment.add_child(jobs)
 	weapon = GoStyle.label("", GoTheme.ROLE_BODY)
 	equipment.add_child(weapon)
+	weapon_affinities = GoStyle.row()
+	equipment.add_child(weapon_affinities)
 
 	var stats_card := GoStyle.card()
 	stats_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -84,6 +88,9 @@ func setup(p_party: Array[PlayerCharacter]) -> void:
 	radar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stat_column.add_child(radar)
+	scale_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
+	scale_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stat_column.add_child(scale_label)
 	stats_readout = GoStyle.label("", GoTheme.ROLE_BODY)
 	stats_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stat_column.add_child(stats_readout)
@@ -127,10 +134,11 @@ func _refresh() -> void:
 	_set_bar("HP", stats.current_hp, stats.max_hp)
 	_set_bar("MP", stats.current_mp, stats.max_mp)
 	_set_bar("EXP", stats.experience, stats.exp_to_next_level())
-	var primary: String = "None" if stats.primary_job == &"" else SkillGrid.job_definition(stats.primary_job)["name"]
-	var secondary: String = "None" if stats.secondary_job == &"" else SkillGrid.job_definition(stats.secondary_job)["name"]
+	var primary := SkillGrid.job_name(stats.primary_job)
+	var secondary := SkillGrid.job_name(stats.secondary_job)
 	jobs.text = "Primary: %s\nSecondary: %s" % [primary, secondary]
 	weapon.text = "%s\nPOW %d    Range %.1f    Slots %d" % [stats.weapon_name, stats.get_weapon_power(), stats.weapon_range, stats.infusion_slot_count()]
+	_refresh_weapon_affinities(stats.weapon_elements())
 
 	var maximum := 1.0
 	for member in party:
@@ -142,7 +150,31 @@ func _refresh() -> void:
 	for key in attributes:
 		normalized[key] = attributes[key] / scale
 	radar.set_values(normalized)
+	scale_label.text = "Common scale: %d" % int(scale)
 	stats_readout.text = "STR %d     MAG %.2f     DEF %d\nAGL %d     LCK %d" % [stats.strength, stats.get_magic_power(), stats.defense, stats.agility, stats.luck]
+
+func _refresh_weapon_affinities(elements: Array[StringName]) -> void:
+	for child in weapon_affinities.get_children():
+		child.free()
+	weapon_affinities.visible = not elements.is_empty()
+	if elements.is_empty():
+		return
+	var caption := GoStyle.one_line(GoStyle.label("Affinity", GoTheme.ROLE_CAPTION))
+	caption.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	weapon_affinities.add_child(caption)
+	for element in elements:
+		if not InfusionScreen.INFUSION_ICONS.has(element):
+			push_error("Missing icon for weapon element: %s" % element)
+			continue
+		var ink := Color.TRANSPARENT
+		if InfusionScreen.INFUSION_COLORS.has(element):
+			ink = GoUi.color(InfusionScreen.INFUSION_COLORS[element])
+		var icon := GoUi.icons().node(InfusionScreen.INFUSION_ICONS[element], GoUi.metric(GoTheme.ICON_SIZE), ink)
+		icon.name = String(element).capitalize()
+		icon.tooltip_text = "%s weapon affinity" % String(element).capitalize()
+		icon.accessibility_name = icon.tooltip_text
+		icon.mouse_filter = Control.MOUSE_FILTER_PASS
+		weapon_affinities.add_child(icon)
 
 func _set_bar(bar_name: String, current: int, maximum: int) -> void:
 	var row: Dictionary = bars[bar_name]

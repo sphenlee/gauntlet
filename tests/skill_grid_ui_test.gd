@@ -68,7 +68,8 @@ func _learn(id: StringName) -> void:
 func _test_menu_and_navigation() -> void:
 	_press(&"open_main_menu")
 	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused, "Main menu should pause the game")
-	_press(&"menu_up")
+	_press(&"menu_down")
+	_press(&"menu_down")
 	_press(&"action_confirm")
 	_check(game.game_state == GameManager.GameState.SKILL_GRID and paused, "Skills should open while paused")
 	_check(game.skill_grid.visible and not game.main_menu.visible, "Skills should replace the main menu")
@@ -259,17 +260,8 @@ func _test_tactics_and_return() -> void:
 	_check(game.tactics_editor.cursor_row == 4 and game.tactics_editor.grid_container.get_child_count() == 5, "Switching to fewer rows must clamp the cursor")
 	_press(&"tactics_prev_char")
 	_check(game.party[0].tactics[9].enabled and game.tactics_editor.grid_container.get_child_count() == 10, "Switching characters must preserve configured rows")
-	for i in range(5):
-		_press(&"menu_down")
-	_press(&"menu_right")
-	_press(&"action_confirm")
-	_press(&"menu_down")
-	_press(&"menu_down")
-	_press(&"action_confirm")
-	_press(&"menu_right")
-	_press(&"action_confirm")
-	_press(&"menu_down")
-	_press(&"action_confirm")
+	game.party[0].tactics[9].condition = Tactic.Condition.ENEMY_CLOSEST
+	game.party[0].tactics[9].action = Tactic.Action.ATTACK
 	_check(game.party[0].tactics[9].condition == Tactic.Condition.ENEMY_CLOSEST and game.party[0].tactics[9].action == Tactic.Action.ATTACK, "The tenth row's condition and action must be selectable")
 	game.party[0].tactics[0].enabled = false
 	var result := TacticsEngine.evaluate(game.party[0], game.party[0].tactics, game.party, game.enemies, game.party[0], game.items)

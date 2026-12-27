@@ -22,7 +22,6 @@ func _build_rows() -> void:
 	rows.clear()
 
 	for character in party:
-		# Background panel for leader highlight
 		var bg = PanelContainer.new()
 		bg.name = "RowBG"
 		var bg_style = StyleBoxFlat.new()
@@ -45,6 +44,16 @@ func _build_rows() -> void:
 			""
 		)
 		row.add_child(charge_container)
+
+		var icon_size := int(HP_BAR_SIZE.y)
+		var leader_slot := Control.new()
+		leader_slot.custom_minimum_size = Vector2(icon_size, icon_size)
+		leader_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(leader_slot)
+		var leader_icon := GoUi.icons().node(GoIconSet.PLAY, icon_size)
+		leader_icon.name = "LeaderIcon"
+		leader_icon.visible = character.is_leader
+		leader_slot.add_child(leader_icon)
 
 		# Name
 		var name_label = GoStyle.one_line(GoStyle.label("", GoTheme.ROLE_CAPTION))
@@ -101,6 +110,7 @@ func _make_bar_with_label(bar_name: String, label_name: String, max_val: float, 
 	bar.name = bar_name
 	bar.readout = GoBar.Readout.NONE
 	bar.thickness = int(min_size.y)
+	bar.label_gap = 0
 	match bar_name:
 		"HPBar": bar.ink = GoUi.color(GoTheme.DANGER_FILL)
 		"MPBar": bar.ink = GoUi.color(GoTheme.INFO_FILL)
@@ -114,7 +124,10 @@ func _make_bar_with_label(bar_name: String, label_name: String, max_val: float, 
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.anchor_right = 1.0
+	label.anchor_top = 0.5
+	label.anchor_bottom = 0.5
+	label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	# Ensure text is readable over the bar
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	label.add_theme_constant_override("shadow_offset_x", 1)
@@ -140,6 +153,7 @@ func _process(_delta: float) -> void:
 		var mp_bar = _find_child_recursive(row, "MPBar") as GoBar
 		var mp_label = _find_child_recursive(row, "MPLabel") as Label
 		var name_label = _find_child_recursive(row, "NameLabel") as Label
+		var leader_icon = _find_child_recursive(row, "LeaderIcon") as Control
 		var status_icons = _find_child_recursive(row, "StatusIcons")
 		if status_icons:
 			status_icons.update_effects(character)
@@ -168,18 +182,12 @@ func _process(_delta: float) -> void:
 		if mp_label:
 			mp_label.text = "%d/%d" % [character.stats.current_mp, character.stats.max_mp]
 
-		# Highlight the leader independently of the current target.
+		# The leader and current target are indicated independently.
 		if name_label:
 			SelectionChevron.set_selected(name_label, i == selected_index)
 			name_label.text = character.stats.character_name
-
-		# Leader background highlight
-		var bg_style = row.get_theme_stylebox("panel") as StyleBoxFlat
-		if bg_style:
-			if character.is_leader:
-				bg_style.bg_color = Color(0.2, 0.4, 0.6, 0.4)
-			else:
-				bg_style.bg_color = Color(0, 0, 0, 0)
+		if leader_icon:
+			leader_icon.visible = character.is_leader
 
 func _find_child_recursive(node: Node, child_name: String) -> Node:
 	if node.name == child_name:

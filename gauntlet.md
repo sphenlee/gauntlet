@@ -176,7 +176,7 @@ The UI contains 5 main areas.
      * Character's mana points (MP) — text overlaid on the bar
      * The party leader's row has a blue-tinted background highlight
      * Status badges, such as `SH` for Shell
- * immediately left of the character info area are item slots showing current stock and maximum; empty slots are disabled.
+ * immediately left of the character info area are item slots with current-stock badges; empty slots are disabled.
 
 Additionally:
  * Billboarded HP bars float above each character (blue) and enemy (orange) in the 3D world.
@@ -318,7 +318,7 @@ None for now
 Main Menu
 ---------
 The main menu, opened by Triangle on a PlayStation controller or M on the keyboard.
-It shows the characters with their stats on the right, and the menu entries 
+It shows the characters with their stats and selected jobs on the right, and the menu entries
 on the left.
 
 Show the following entries:
@@ -329,6 +329,7 @@ Show the following entries:
 The Party screen starts with the leader. L1/R1 or Q/E switches characters, and
 Circle/Backspace returns to the menu. Its radar uses a shared scale across the
 party and shows effective MAG; the outer-ring value is displayed alongside it.
+Weapon POW includes skill and infusion bonuses; icons show its active elements.
 The Party, Skills and Tactics screens show the selected character in a floating
 preview at the top left. The character cheers when selected, then idles while the menu is open.
 

@@ -38,8 +38,6 @@ func _run() -> void:
 	game.party[2].stats.magic = 37
 
 	_press(&"open_main_menu")
-	_press(&"menu_down")
-	_press(&"menu_down")
 	_press(&"action_confirm")
 	await process_frame
 	await process_frame
@@ -64,7 +62,7 @@ func _run() -> void:
 	_press(&"tactics_next_char")
 	_check(screen.character_index == 0 and screen.header.text.contains("Hero"), "Next character should wrap")
 	_press(&"action_cancel")
-	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused and game.main_menu.selected_index == 2, "Back should restore the paused menu and selection")
+	_check(game.game_state == GameManager.GameState.MAIN_MENU and paused and game.main_menu.selected_index == 0, "Back should restore the paused menu and selection")
 	_press(&"action_cancel")
 	_check(game.game_state == GameManager.GameState.NORMAL and not paused, "Closing the main menu should resume gameplay")
 	game.queue_free()

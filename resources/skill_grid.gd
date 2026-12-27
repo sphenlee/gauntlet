@@ -91,6 +91,9 @@ static func job_definition(id: StringName) -> Dictionary:
 			return job.duplicate(true)
 	return {}
 
+static func job_name(id: StringName) -> String:
+	return "None" if id == &"" else job_definition(id)["name"]
+
 static func job_nodes(job_id: StringName, slot: int) -> Array[Dictionary]:
 	if not is_job(job_id) or slot not in [1, 2]:
 		push_error("Invalid job grid: %s, slot %d" % [job_id, slot])

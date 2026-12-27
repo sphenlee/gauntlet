@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_edit_and_restore()
 	_test_invalid_saves()
 	_test_grid_migration()
+	_test_fusion_save()
 	await _test_checkpoint_timing()
 	await _test_boss_checkpoint()
 	await _test_confirmation_lifecycle()
@@ -152,6 +153,30 @@ func _test_edit_and_restore() -> void:
 
 func again_action(member) -> String:
 	return saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)["characters"][2]["tactics"][0]["action"]
+
+func _test_fusion_save() -> void:
+	var inventory := InfusionInventory.new()
+	inventory.add(&"fire_t2", 2)
+	inventory.add(&"dark_t3")
+	var data := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items, inventory)
+	data["characters"][0]["equipped_infusions"][0] = "light_t3"
+	var written := saves.write_slot(2, data)
+	_check(written["ok"], "A tiered infusion checkpoint should write successfully")
+	var restored := saves.read_slot(2)
+	_check(restored["ok"] and restored["infusions"]["fire_t2"] == 2 and restored["infusions"]["dark_t3"] == 1, "Tiered inventory should round-trip through checkpoint validation")
+	_check(restored["ok"] and restored["characters"][0]["stats"].has_infusion(&"light") and restored["characters"][0]["stats"].highest_infusion_tier(&"light") == 3, "Equipped tiers should round-trip and retain their spell")
+	if restored["ok"]:
+		game._restore_checkpoint(restored)
+		_check(game.infusion_inventory.get_count(&"fire_t2") == 2 and game.infusion_inventory.get_count(&"dark_t3") == 1, "Loading should restore upgraded inventory counts")
+	var old := data.duplicate(true)
+	old["version"] = 4
+	old["characters"][0]["equipped_infusions"][0] = "fire"
+	old["infusions"] = {"fire": 3}
+	var migrated := saves.validate(old)
+	_check(migrated["ok"] and migrated["infusions"]["fire"] == 3 and migrated["infusions"]["fire_t2"] == 0 and migrated["characters"][0]["stats"].has_infusion(&"fire"), "Version four infusion saves should migrate without changing base infusions")
+	var bad := data.duplicate(true)
+	bad["characters"][0]["equipped_infusions"][0] = "fire_t4"
+	_check(not saves.validate(bad)["ok"], "Unknown tiered equipment must be rejected")
 
 func _test_grid_migration() -> void:
 	var original := saves.capture(game.current_stage, game.party_leader_index, game.party, game.items)

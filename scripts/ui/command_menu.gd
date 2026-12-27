@@ -99,7 +99,7 @@ func _update_selection() -> void:
 			elif submenu_items[i].has("mp_cost"):
 				text = submenu_items[i]["name"] + "  " + str(submenu_items[i]["mp_cost"])
 			else:
-				text = submenu_items[i]["name"] + "  x" + str(submenu_items[i]["count"])
+				text = submenu_items[i]["name"] + " x" + str(submenu_items[i]["count"])
 		else:
 			text = actions[i]
 

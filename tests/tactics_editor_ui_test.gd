@@ -40,6 +40,12 @@ func _column_rects(editor: TacticsEditor) -> Array[Rect2]:
 		rects.append((cell as Control).get_global_rect())
 	return rects
 
+func _tab_names(editor: TacticsEditor) -> Array[String]:
+	var names: Array[String] = []
+	for index in range(editor.picker_tabs.tab_bar.tab_count):
+		names.append(editor.picker_tabs.tab_bar.get_tab_title(index))
+	return names
+
 func _check_columns(editor: TacticsEditor, expected: Array[Rect2]) -> void:
 	for row in editor.grid_container.get_children():
 		var cells := row.get_child(0).get_child(0)
@@ -78,7 +84,15 @@ func _run() -> void:
 	await process_frame
 	_check_columns(editor, columns)
 	_check(editor.picker_panel.get_global_rect().position.x >= editor.grid_container.get_global_rect().end.x, "Condition picker should be to the right of the tactics rows")
-	var fire_index := Tactic.all_conditions().find(Tactic.Condition.ENEMY_WEAK_TO_FIRE)
+	_check(editor.picker_tabs is GoTabView, "Picker categories should use the gohud tab view")
+	_check(_tab_names(editor) == ["None / Ally", "Enemy", "Elements"], "Condition picker should group choices into ally, enemy, and element tabs")
+	while editor.picker_tabs.current() != 2:
+		_press(editor, &"menu_right")
+	_press(editor, &"menu_left")
+	_check(editor.picker_tabs.current() == 1, "Left D-pad should switch to the previous condition tab")
+	_press(editor, &"menu_right")
+	_check(editor.picker_tabs.current() == 2, "Right D-pad should switch to the next condition tab")
+	var fire_index := editor.picker_options.find(Tactic.Condition.ENEMY_WEAK_TO_FIRE)
 	for i in range(fire_index):
 		_press(editor, &"menu_down")
 	await process_frame
@@ -87,6 +101,7 @@ func _run() -> void:
 	_press(editor, &"action_confirm")
 	_check(game.party[0].tactics[0].condition == Tactic.Condition.ENEMY_WEAK_TO_FIRE and game.party[0].tactics[0].enabled, "Choosing a weakness should configure and enable the tactic")
 	_press(editor, &"action_confirm")
+	_check(editor.picker_tabs.current() == 2, "Reopening the picker should stay on the selected condition tab")
 	_press(editor, &"menu_up")
 	await process_frame
 	await process_frame
@@ -98,12 +113,17 @@ func _run() -> void:
 	for condition in new_conditions:
 		_check(Tactic.condition_is_enemy(condition), "New condition should be classified as an enemy condition")
 		_press(editor, &"action_confirm")
-		var index := Tactic.all_conditions().find(condition)
+		var index := editor.picker_options.find(condition)
+		var tabs_checked := 0
+		while index < 0 and tabs_checked < editor.picker_tabs.tab_bar.tab_count:
+			_press(editor, &"menu_right")
+			index = editor.picker_options.find(condition)
+			tabs_checked += 1
 		_check(index >= 0, "New condition should appear in the picker")
 		if index >= 0:
+			_check(editor.picker_list.get_child(index).text.contains(Tactic.condition_name(condition)), "Picker should display the condition name")
 			editor.picker_index = index
 			editor._update_picker_cursor()
-			_check(editor.picker_list.get_child(index).text.contains(Tactic.condition_name(condition)), "Picker should display the condition name")
 			_press(editor, &"action_confirm")
 			_check(game.party[0].tactics[0].condition == condition and game.party[0].tactics[0].enabled, "Choosing the condition should configure and enable the tactic")
 		else:
@@ -123,13 +143,21 @@ func _run() -> void:
 	await process_frame
 	_check_columns(editor, columns)
 	_check(editor.picker_panel.get_global_rect().position.x >= editor.grid_container.get_global_rect().end.x, "Action picker should be to the right of the tactics rows")
+	_check(_tab_names(editor) == ["Basic", "Red Magic", "Green Magic"], "Action picker should hide unavailable schools and group learned magic")
+	_press(editor, &"menu_right")
+	_press(editor, &"menu_left")
+	_check(editor.picker_tabs.current() == 0, "Left D-pad should return to basic actions")
+	_press(editor, &"menu_right")
+	_check(editor.picker_list.get_child_count() > 5, "Red Magic tab should show the character's learned red spells")
 	var sixth := editor.picker_list.get_child(5) as Control
 	_check(sixth.get_global_rect().end.y <= editor.picker_scroll.get_global_rect().end.y, "Action picker should use available space beyond five options")
+	editor.offset_bottom = -300
+	await process_frame
+	await process_frame
 	_press(editor, &"menu_up")
 	await process_frame
 	await process_frame
 	_check(editor.picker_scroll.scroll_vertical > 0 and _selection_visible(editor), "Wrapping to the last action should scroll it into view")
-	editor.offset_bottom = -300
 	await process_frame
 	await process_frame
 	_check(_selection_visible(editor), "Resizing should keep the selected action visible")
@@ -139,6 +167,18 @@ func _run() -> void:
 	_check(editor.picker_scroll.scroll_vertical == 0 and _selection_visible(editor), "Wrapping back to the first action should scroll to the top")
 	_press(editor, &"action_cancel")
 	_check(not editor.picker_panel.visible and editor.editor_state == TacticsEditor.EditorState.GRID, "Cancel should return to the tactics rows")
+
+	stats.secondary_job = &"knight"
+	for node in SkillGrid.job_nodes(&"knight", 2):
+		if node["effect"] == SkillGrid.Effect.TECHNIQUE:
+			stats.learned_skill_ids.append(node["id"])
+			break
+	_press(editor, &"action_confirm")
+	_check(_tab_names(editor) == ["Basic", "Red Magic", "Techniques"], "The Techniques tab should appear only when the character has a learned technique")
+	_press(editor, &"menu_right")
+	_press(editor, &"menu_right")
+	_check(editor.picker_list.get_child_count() == 1 and editor.picker_list.get_child(0).text.begins_with("Technique:"), "Learned techniques should be listed in their own tab")
+	_press(editor, &"action_cancel")
 
 	editor.cursor_row = 0
 	var tactics := game.party[0].tactics

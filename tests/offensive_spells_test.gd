@@ -103,7 +103,7 @@ func _test_families() -> void:
 			_check((nearby.stats.current_hp < 10000) == is_area and far.stats.current_hp == 10000, "%s must use the five-unit area boundary" % id)
 			_check(caster.stats.current_mp == 100 - costs[index], "%s must charge MP once" % id)
 			_check(visual_targets.size() == (2 if is_area else 1) and selected in visual_targets, "%s should render an effect for every target" % id)
-	_check(SpellBook.SPELLS.filter(func(spell): return spell["effect"] == &"damage").size() == 28, "All 28 offensive spells should be present")
+	_check(SpellBook.SPELLS.filter(func(spell): return spell["effect"] == &"damage").size() == 30, "All 28 standard offensive spells plus Lux and Umbra should be present")
 	_test_affinities(casters)
 
 func _test_affinities(casters: Dictionary) -> void:
@@ -170,6 +170,8 @@ func _test_large_menus() -> void:
 	var event := InputEventAction.new()
 	event.action = &"action_confirm"
 	event.pressed = true
+	editor.handle_input(event)
+	event.action = &"menu_right"
 	editor.handle_input(event)
 	event.action = &"menu_up"
 	editor.handle_input(event)

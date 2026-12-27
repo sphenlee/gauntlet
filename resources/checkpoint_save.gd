@@ -1,7 +1,7 @@
 class_name CheckpointSave
 extends RefCounted
 
-const VERSION := 3
+const VERSION := 5
 const SLOT_COUNT := 10
 const CHARACTER_IDS := ["hero", "warrior", "mage"]
 const STAT_FIELDS := ["max_hp", "max_mp", "strength", "magic", "defense", "agility", "luck"]
@@ -98,7 +98,7 @@ func write_slot(slot: int, data: Dictionary) -> Dictionary:
 		return _error("Cannot replace %s: %s" % [path, error_string(rename_error)])
 	return {"ok": true}
 
-func capture(arena_stage: int, leader_index: int, party: Array[PlayerCharacter], items: Dictionary) -> Dictionary:
+func capture(arena_stage: int, leader_index: int, party: Array[PlayerCharacter], items: Dictionary, infusion_inventory: InfusionInventory = null) -> Dictionary:
 	var characters: Array[Dictionary] = []
 	for index in range(party.size()):
 		var member := party[index]
@@ -126,17 +126,25 @@ func capture(arena_stage: int, leader_index: int, party: Array[PlayerCharacter],
 		var learned: Array[String] = []
 		for id in stats.learned_skill_ids:
 			learned.append(String(id))
+		var equipped: Array[String] = []
+		for id in stats.equipped_infusions:
+			equipped.append(String(id))
 		characters.append({
 			"id": CHARACTER_IDS[index], "level": stats.level, "experience": stats.experience,
 			"skill_points": stats.skill_points, "base_stats": base, "growth": growth,
 			"current_hp": stats.current_hp, "current_mp": stats.current_mp,
 			"primary_job": String(stats.primary_job), "secondary_job": String(stats.secondary_job),
 			"learned_nodes": learned, "tactics": tactics,
+			"equipped_infusions": equipped,
 		})
 	var stock := {}
 	for item_id in ITEM_BASE:
 		stock[item_id] = items[item_id]["count"]
-	return {"version": VERSION, "arena": arena_stage, "leader": CHARACTER_IDS[leader_index], "characters": characters, "items": stock}
+	var inventory := {}
+	if infusion_inventory != null:
+		for id in InfusionInventory.all_ids():
+			inventory[String(id)] = infusion_inventory.get_count(id)
+	return {"version": VERSION, "arena": arena_stage, "leader": CHARACTER_IDS[leader_index], "characters": characters, "items": stock, "infusions": inventory}
 
 func validate(data: Variant) -> Dictionary:
 	if not data is Dictionary:
@@ -171,7 +179,16 @@ func validate(data: Variant) -> Dictionary:
 		if not _integer_in(value, 0, totals[item_id]):
 			return _error("items.%s must be between 0 and %d" % [item_id, totals[item_id]])
 		stock[item_id] = int(value)
-	return {"ok": true, "arena": int(data["arena"]), "leader_index": leader_index, "characters": restored, "items": stock}
+	var infusion_stock: Dictionary = {}
+	var infusions: Variant = data.get("infusions", {})
+	if not infusions is Dictionary:
+		return _error("infusions must be an object")
+	for id in InfusionInventory.all_ids():
+		var value: Variant = infusions.get(String(id), 0)
+		if not _integer_in(value, 0, MAX_NUMBER):
+			return _error("infusions.%s must be an integer between 0 and %d" % [String(id), MAX_NUMBER])
+		infusion_stock[String(id)] = int(value)
+	return {"ok": true, "arena": int(data["arena"]), "leader_index": leader_index, "characters": restored, "items": stock, "infusions": infusion_stock}
 
 func _validate_character(entry: Variant, index: int, version: int) -> Dictionary:
 	var path := "characters[%d]" % index
@@ -249,6 +266,20 @@ func _validate_character(entry: Variant, index: int, version: int) -> Dictionary
 				slot_nodes += 1
 	if slot_nodes > 3:
 		return _error("%s.learned_nodes exceeds the five-slot weapon limit" % path)
+	var equipped: Variant = entry.get("equipped_infusions", []) if version >= 4 else []
+	if not equipped is Array:
+		return _error("%s.equipped_infusions must be an array" % path)
+	if equipped.size() > stats.infusion_slot_count():
+		return _error("%s.equipped_infusions exceeds the weapon slot limit" % path)
+	stats.equipped_infusions.clear()
+	for value in equipped:
+		if not value is String:
+			return _error("%s.equipped_infusions contains an unknown infusion" % path)
+		if value != "" and InfusionInventory.tier_of(StringName(value)) == 0:
+			return _error("%s.equipped_infusions contains an unknown infusion" % path)
+		stats.equipped_infusions.append(StringName(value))
+	while stats.equipped_infusions.size() < stats.infusion_slot_count():
+		stats.equipped_infusions.append(&"")
 	stats.current_hp = int(entry["current_hp"])
 	stats.current_mp = int(entry["current_mp"])
 	if stats.current_hp > stats.max_hp or stats.current_mp > stats.max_mp:
